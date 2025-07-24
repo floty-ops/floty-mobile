@@ -39,6 +39,9 @@ target 'FlotyMobile' do
     :app_path => "#{Pod::Config.instance.installation_root}/.."
   )
 
+  # Mapbox Maps SDK - matching npm package version
+  pod 'MapboxMaps', '10.1.32'
+
   target 'FlotyMobileTests' do
     inherit! :complete
     # Pods for testing

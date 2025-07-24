@@ -1,0 +1,621 @@
+import React, { useState } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  SafeAreaView,
+  StatusBar,
+  DrawerLayoutAndroid,
+  Platform,
+  ScrollView,
+} from 'react-native';
+import { useTheme } from '../contexts/ThemeContext';
+import { useAuth } from '../contexts/AuthContext';
+import DashboardScreen from './DashboardScreen';
+import LiveTrackingScreen from './LiveTrackingScreen';
+import NotificationsScreen from './NotificationsScreen';
+import ThemeToggle from '../components/ThemeToggle';
+import Ionicons from 'react-native-vector-icons/Ionicons';
+
+
+type TabType = 'dashboard' | 'live-tracking' | 'notifications';
+
+// Professional Icon Components
+const BarChart3Icon: React.FC<{ color: string; size: number }> = ({ color, size }) => (
+  <Ionicons name="bar-chart" size={size} color={color} />
+);
+
+const MapPinIcon: React.FC<{ color: string; size: number }> = ({ color, size }) => (
+  <Ionicons name="location" size={size} color={color} />
+);
+
+const BellIcon: React.FC<{ color: string; size: number }> = ({ color, size }) => (
+  <Ionicons name="notifications" size={size} color={color} />
+);
+
+const MenuIcon: React.FC<{ color: string; size: number }> = ({ color, size }) => (
+  <Ionicons name="menu" size={size} color={color} />
+);
+
+const UserIcon: React.FC<{ color: string; size: number }> = ({ color, size }) => (
+  <Ionicons name="person" size={size} color={color} />
+);
+
+const SettingsIcon: React.FC<{ color: string; size: number }> = ({ color, size }) => (
+  <Ionicons name="settings" size={size} color={color} />
+);
+
+const LogoutIcon: React.FC<{ color: string; size: number }> = ({ color, size }) => (
+  <Ionicons name="log-out" size={size} color={color} />
+);
+
+  const HomeScreen: React.FC = () => {
+  const { colors, isDark } = useTheme();
+  const { user, logout } = useAuth();
+  const [activeTab, setActiveTab] = useState<TabType>('dashboard');
+  const [drawerRef, setDrawerRef] = useState<any>(null);
+
+  const renderTabContent = () => {
+    switch (activeTab) {
+      case 'dashboard':
+        return <DashboardScreen />;
+      case 'live-tracking':
+        return <LiveTrackingScreen />;
+      case 'notifications':
+        return <NotificationsScreen />;
+      default:
+        return <DashboardScreen />;
+    }
+  };
+
+
+
+  const DrawerItem: React.FC<{
+    title: string;
+    icon: React.ReactNode;
+    onPress: () => void;
+    isActive?: boolean;
+  }> = ({ title, icon, onPress, isActive = false }) => (
+    <TouchableOpacity
+      style={[
+        styles.drawerItem,
+        {
+          backgroundColor: isActive ? colors.primary + '20' : 'transparent',
+        },
+      ]}
+      onPress={onPress}
+      activeOpacity={0.7}>
+      <View style={styles.drawerItemContent}>
+        <View style={[styles.drawerItemIcon, { backgroundColor: colors.muted }]}>
+          {icon}
+        </View>
+                  <Text
+            style={[
+              styles.drawerItemText,
+              {
+                color: isActive ? colors.primary : colors.foreground,
+                fontWeight: isActive ? '600' : '500',
+              },
+            ]}>
+            {title}
+          </Text>
+      </View>
+    </TouchableOpacity>
+  );
+
+  const renderDrawer = () => (
+    <View style={[styles.drawerContainer, { backgroundColor: colors.background }]}>
+      {/* Drawer Header */}
+      <View style={styles.drawerHeader}>
+        <View style={styles.drawerHeaderContent}>
+          <View style={styles.userAvatar}>
+            <UserIcon color="#ffffff" size={32} />
+          </View>
+          <View style={styles.userInfo}>
+            <Text style={styles.userName}>{user?.name || 'User'}</Text>
+            <Text style={styles.userEmail}>{user?.email || 'user@example.com'}</Text>
+          </View>
+        </View>
+      </View>
+
+      {/* Drawer Menu Items */}
+      <ScrollView style={styles.drawerMenu}>
+        <DrawerItem
+          title="Dashboard"
+          icon={<BarChart3Icon color={activeTab === 'dashboard' ? '#911403' : '#6b7280'} size={20} />}
+          onPress={() => {
+            setActiveTab('dashboard');
+            drawerRef?.closeDrawer();
+          }}
+          isActive={activeTab === 'dashboard'}
+        />
+        <DrawerItem
+          title="Live Tracking"
+          icon={<MapPinIcon color={activeTab === 'live-tracking' ? '#911403' : '#6b7280'} size={20} />}
+          onPress={() => {
+            setActiveTab('live-tracking');
+            drawerRef?.closeDrawer();
+          }}
+          isActive={activeTab === 'live-tracking'}
+        />
+        <DrawerItem
+          title="Notifications"
+          icon={<BellIcon color={activeTab === 'notifications' ? '#911403' : '#6b7280'} size={20} />}
+          onPress={() => {
+            setActiveTab('notifications');
+            drawerRef?.closeDrawer();
+          }}
+          isActive={activeTab === 'notifications'}
+        />
+        
+        <View style={[styles.drawerDivider, { backgroundColor: colors.border }]} />
+        
+        <DrawerItem
+          title="Settings"
+          icon={<SettingsIcon color="#6b7280" size={20} />}
+          onPress={() => {
+            drawerRef?.closeDrawer();
+            // TODO: Navigate to settings
+          }}
+        />
+        <DrawerItem
+          title="Logout"
+          icon={<LogoutIcon color="#ef4444" size={20} />}
+          onPress={() => {
+            drawerRef?.closeDrawer();
+            logout();
+          }}
+        />
+      </ScrollView>
+    </View>
+  );
+
+  const renderHeader = () => (
+    <View style={styles.header}>
+      <TouchableOpacity
+        style={styles.menuButton}
+        onPress={() => drawerRef?.openDrawer()}>
+        <MenuIcon color="#ffffff" size={24} />
+      </TouchableOpacity>
+      
+      <View style={styles.headerContent}>
+        <Text style={styles.headerTitle}>
+          {activeTab === 'dashboard' && 'Dashboard'}
+          {activeTab === 'live-tracking' && 'Live Tracking'}
+          {activeTab === 'notifications' && 'Notifications'}
+        </Text>
+        <Text style={styles.headerSubtitle}>
+          {activeTab === 'dashboard' && 'Vehicle fleet overview'}
+          {activeTab === 'live-tracking' && 'Real-time monitoring'}
+          {activeTab === 'notifications' && 'Alerts & updates'}
+        </Text>
+      </View>
+      
+      <ThemeToggle variant="button" size="small" />
+    </View>
+  );
+
+  const mainContent = (
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      {/* Header */}
+      {renderHeader()}
+      
+      {/* Main Content */}
+      <View style={styles.content}>{renderTabContent()}</View>
+
+      {/* Professional Curved Bottom Tab Bar */}
+      <View style={styles.curvedTabBar}>
+        {/* Main curved container */}
+        <View style={[styles.curvedBackground, { 
+          backgroundColor: colors.card,
+          borderTopColor: colors.border 
+        }]}>
+          {/* Left side curve */}
+          <View style={[styles.leftCurve, { backgroundColor: colors.card }]} />
+          
+          {/* Center content */}
+          <View style={styles.centerContent}>
+            {/* Left Tab - Live Tracking */}
+            <TouchableOpacity
+              style={[
+                styles.sideTabButton,
+              ]}
+              onPress={() => setActiveTab('live-tracking')}
+            >
+              <View style={[
+                styles.tabIconContainer,
+                activeTab === 'live-tracking' && styles.activeTabIconContainer,
+              ]}>
+                <MapPinIcon 
+                  color={activeTab === 'live-tracking' ? '#ffffff' : '#6b7280'} 
+                  size={20} 
+                />
+              </View>
+              <Text style={[
+                styles.sideTabText,
+                { color: colors.mutedForeground },
+                activeTab === 'live-tracking' && styles.activeSideTabText,
+              ]}>
+                Live Tracking
+              </Text>
+            </TouchableOpacity>
+
+            {/* Center Curved Button - Dashboard */}
+            <View style={styles.centerButtonContainer}>
+              <TouchableOpacity
+                style={[
+                  styles.centerButton,
+                  activeTab === 'dashboard' && styles.activeCenterButton,
+                ]}
+                onPress={() => setActiveTab('dashboard')}
+              >
+                <View style={styles.centerButtonInner}>
+                  <BarChart3Icon color="#ffffff" size={24} />
+                </View>
+              </TouchableOpacity>
+              <Text style={[
+                styles.centerTabText,
+                { color: colors.mutedForeground },
+                activeTab === 'dashboard' && styles.activeCenterTabText,
+              ]}>
+                Dashboard
+              </Text>
+            </View>
+
+            {/* Right Tab - Notifications */}
+            <TouchableOpacity
+              style={[
+                styles.sideTabButton,              
+              ]}
+              onPress={() => setActiveTab('notifications')}
+            >
+              <View style={[
+                styles.tabIconContainer,
+                activeTab === 'notifications' && styles.activeTabIconContainer,
+              ]}>
+                <BellIcon 
+                  color={activeTab === 'notifications' ? '#ffffff' : '#9ca3af'} 
+                  size={20} 
+                />
+              </View>
+              <Text style={[
+                styles.sideTabText,
+                { color: colors.mutedForeground },
+                activeTab === 'notifications' && styles.activeSideTabText,
+              ]}>
+                Notifications
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          {/* Right side curve */}
+          <View style={[styles.rightCurve, { backgroundColor: colors.card }]} />
+        </View>
+      </View>
+    </View>
+  );
+
+  if (Platform.OS === 'android') {
+    return (
+      <DrawerLayoutAndroid
+        ref={(ref) => setDrawerRef(ref)}
+        drawerWidth={280}
+        drawerPosition="left"
+        renderNavigationView={renderDrawer}
+        drawerBackgroundColor="#ffffff">
+        <SafeAreaView style={styles.safeArea}>
+          <StatusBar 
+            barStyle="light-content"
+            backgroundColor="#911403"
+          />
+          {mainContent}
+        </SafeAreaView>
+      </DrawerLayoutAndroid>
+    );
+  }
+
+  // For iOS, we'll use a simplified version without drawer for now
+  return (
+    <SafeAreaView style={styles.safeArea}>
+      <StatusBar 
+        barStyle="light-content"
+        backgroundColor="#911403"
+      />
+      {mainContent}
+    </SafeAreaView>
+  );
+};
+
+const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: '#911403',
+  },
+  container: {
+    flex: 1,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    backgroundColor: '#911403',
+  },
+  menuButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 8,
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 16,
+  },
+  headerContent: {
+    flex: 1,
+  },
+  headerTitle: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#ffffff',
+    marginBottom: 2,
+  },
+  headerSubtitle: {
+    fontSize: 14,
+    color: 'rgba(255, 255, 255, 0.8)',
+  },
+  notificationButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 8,
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  notificationBadge: {
+    position: 'absolute',
+    top: -2,
+    right: -2,
+    backgroundColor: '#ef4444',
+    borderRadius: 10,
+    minWidth: 20,
+    height: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  notificationBadgeText: {
+    color: '#ffffff',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  content: {
+    flex: 1,
+    paddingBottom: 40,
+  },
+  drawerContainer: {
+    flex: 1,
+  },
+  drawerHeader: {
+    backgroundColor: '#911403',
+    paddingTop: 60,
+    paddingBottom: 24,
+    paddingHorizontal: 20,
+  },
+  drawerHeaderContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  userAvatar: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 16,
+  },
+  userInfo: {
+    flex: 1,
+  },
+  userName: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#ffffff',
+    marginBottom: 4,
+  },
+  userEmail: {
+    fontSize: 14,
+    color: 'rgba(255, 255, 255, 0.8)',
+  },
+  drawerMenu: {
+    flex: 1,
+    paddingTop: 20,
+  },
+  drawerItem: {
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    marginHorizontal: 12,
+    marginBottom: 4,
+    borderRadius: 8,
+  },
+  drawerItemContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  drawerItemIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 16,
+  },
+  drawerItemText: {
+    fontSize: 16,
+    flex: 1,
+  },
+  drawerDivider: {
+    height: 1,
+    marginVertical: 16,
+    marginHorizontal: 20,
+  },
+  // Professional Curved Bottom Bar Styles
+  curvedTabBar: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    height: 70,
+  },
+  curvedBackground: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderTopLeftRadius: 25,
+    borderTopRightRadius: 25,
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: -2,
+    },
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    elevation: 8,
+  },
+  leftCurve: {
+    width: 40,
+    height: 40,
+    borderTopLeftRadius: 25,
+    borderTopRightRadius: 0,
+    borderBottomRightRadius: 0,
+    borderBottomLeftRadius: 0,
+    position: 'absolute',
+    left: 0,
+    top: 0,
+  },
+  rightCurve: {
+    width: 40,
+    height: 40,
+    borderTopLeftRadius: 0,
+    borderTopRightRadius: 25,
+    borderBottomRightRadius: 0,
+    borderBottomLeftRadius: 0,
+    position: 'absolute',
+    right: 0,
+    top: 0,
+  },
+  centerContent: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: 8,
+  },
+  sideTabButton: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 8,
+  },
+  activeSideTabButton: {
+    // backgroundColor: 'rgba(145, 20, 3, 0.08)',
+    // borderRadius: 12,
+    // paddingHorizontal: 12,
+    // paddingVertical: 8,
+    // borderWidth: 1,
+    // borderColor: 'rgba(145, 20, 3, 0.2)',
+  },
+  sideTabText: {
+    fontSize: 10,
+    marginTop: 3,
+    color: '#6b7280',
+    textAlign: 'center',
+    fontWeight: '500',
+  },
+  activeSideTabText: {
+    color: '#911403',
+    fontWeight: '700',
+    fontSize: 11,
+  },
+  centerButtonContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 4,
+  },
+  centerButton: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: '#911403',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 2,
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+    shadowOpacity: 0.15,
+    shadowRadius: 4,
+    elevation: 4,
+  },
+  activeCenterButton: {
+    backgroundColor: '#911403',
+    transform: [{ scale: 1.1 }],
+  },
+  centerTabText: {
+    fontSize: 10,
+    color: '#6b7280',
+    textAlign: 'center',
+    fontWeight: '500',
+  },
+  activeCenterTabText: {
+    color: '#911403',
+    fontWeight: '600',
+  },
+  tabIconContainer: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 4,
+  },
+  activeTabIconContainer: {
+    backgroundColor: '#911403',
+    borderRadius: 10,
+    width: 32,
+    height: 32,
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  centerButtonInner: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: '#911403',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 4,
+    },
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    elevation: 6,
+    borderWidth: 2,
+    borderColor: '#ffffff',
+  },
+});
+
+export default HomeScreen; 
