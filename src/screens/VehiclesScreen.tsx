@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
+  TextInput,
   StyleSheet,
   ScrollView,
   TouchableOpacity,
@@ -10,10 +11,13 @@ import {
   Dimensions,
   RefreshControl,
   FlatList,
+  Modal,
+  Animated,
 } from 'react-native';
 import { useTheme } from '../contexts/ThemeContext';
 import { useAuth } from '../contexts/AuthContext';
 import { apiService } from '../services/api.service';
+import { vehicleService, Vehicle as ApiVehicle, VehicleFilters as ApiVehicleFilters } from '../services/vehicle.service';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 
 const { width } = Dimensions.get('window');
@@ -47,24 +51,14 @@ const TimeIcon: React.FC<{ color: string; size: number }> = ({ color, size }) =>
   <Ionicons name="time" size={size} color={color} />
 );
 
-interface Vehicle {
-  id: number;
-  name: string;
-  licensePlate: string;
-  makeModel?: string;
-  type?: string;
-  status: string;
-  fuelType?: string;
-  year?: number;
-  color?: string;
-  clientId: number;
-  driver?: {
-    id: number;
-    name: string;
-    email: string;
-  };
-  createdAt: string;
-  updatedAt: string;
+// Use the API Vehicle interface instead of local one
+type Vehicle = ApiVehicle;
+
+interface VehicleFilters {
+  status: string[];
+  type: string[];
+  fuelType: string[];
+  driverAssigned: string[];
 }
 
 const VehiclesScreen: React.FC = () => {
@@ -73,32 +67,81 @@ const VehiclesScreen: React.FC = () => {
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [searching, setSearching] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [showFilterPanel, setShowFilterPanel] = useState(false);
+  const [filters, setFilters] = useState<VehicleFilters>({
+    status: [],
+    type: [],
+    fuelType: [],
+    driverAssigned: [],
+  });
 
   useEffect(() => {
     loadVehicles();
   }, []);
 
+  // Debounce search query
+  useEffect(() => {
+    if (searchQuery.trim() !== debouncedSearchQuery.trim()) {
+      setSearching(true);
+    }
+    
+    const timeoutId = setTimeout(() => {
+      setDebouncedSearchQuery(searchQuery);
+      setSearching(false);
+    }, 500); // 500ms debounce
+
+    return () => clearTimeout(timeoutId);
+  }, [searchQuery, debouncedSearchQuery]);
+
+  // Reload vehicles when debounced search query changes
+  useEffect(() => {
+    loadVehicles();
+  }, [debouncedSearchQuery]);
+
   const loadVehicles = async () => {
+    if (!user?.clientId) {
+      setError('No client ID found');
+      setLoading(false);
+      return;
+    }
+
     try {
       setLoading(true);
       setError(null);
+
+      // Convert local filters to API format
+      const apiFilters: ApiVehicleFilters = {};
       
-      const clientId = Number(user?.clientId) || 3;
+      if (filters.status.length > 0) {
+        apiFilters.status = filters.status.join(',');
+      }
+      if (filters.type.length > 0) {
+        apiFilters.type = filters.type.join(',');
+      }
+      if (filters.fuelType.length > 0) {
+        apiFilters.fuelType = filters.fuelType.join(',');
+      }
+      if (debouncedSearchQuery.trim()) {
+        apiFilters.search = debouncedSearchQuery.trim();
+      }
+
+      console.log('Loading vehicles with filters:', apiFilters);
       
-      const response = await apiService.get('/vehicles', { 
-        clientId,
-        limit: 1000 
-      });
+      const vehicleData = await vehicleService.getAllVehiclesForClient(
+        Number(user.clientId),
+        Object.keys(apiFilters).length > 0 ? apiFilters : undefined
+      );
       
-      const vehiclesData = response.data?.data || response.data || [];
-      setVehicles(vehiclesData);
-    } catch (err: any) {
-      console.error('Error loading vehicles:', err);
-      setError(err.message || 'Failed to load vehicles');
-      Alert.alert('Error', 'Failed to load vehicles');
+      console.log('Vehicles loaded:', vehicleData);
+      setVehicles(vehicleData);
+    } catch (error) {
+      console.error('Error loading vehicles:', error);
+      setError('Failed to load vehicles');
     } finally {
       setLoading(false);
     }
@@ -108,6 +151,34 @@ const VehiclesScreen: React.FC = () => {
     setRefreshing(true);
     await loadVehicles();
     setRefreshing(false);
+  };
+
+  const toggleFilter = (filterType: keyof VehicleFilters, value: string) => {
+    setFilters(prev => {
+      const currentArray = prev[filterType];
+      const newArray = currentArray.includes(value)
+        ? currentArray.filter(item => item !== value)
+        : [...currentArray, value];
+      return { ...prev, [filterType]: newArray };
+    });
+  };
+
+  const clearAllFilters = () => {
+    setFilters({
+      status: [],
+      type: [],
+      fuelType: [],
+      driverAssigned: [],
+    });
+  };
+
+  const applyFilters = () => {
+    setShowFilterPanel(false);
+    loadVehicles(); // Reload vehicles with new filters
+  };
+
+  const getActiveFilterCount = () => {
+    return filters.status.length + filters.type.length + filters.fuelType.length + filters.driverAssigned.length;
   };
 
   const getStatusBadge = (status: string) => {
@@ -128,33 +199,30 @@ const VehiclesScreen: React.FC = () => {
   const getTypeIcon = (type?: string) => {
     switch (type?.toLowerCase()) {
       case 'car':
-        return '🚗';
+        return <Ionicons name="car" size={20} color="#ef4444" />;
       case 'truck':
-        return '🚛';
+        return <Ionicons name="car" size={20} color="#6b7280" />;
       case 'van':
-        return '🚐';
+        return <Ionicons name="car" size={20} color="#6b7280" />;
       case 'motorcycle':
-        return '🏍️';
+        return <Ionicons name="bicycle" size={20} color="#6b7280" />;
       case 'bus':
-        return '🚌';
+        return <Ionicons name="car" size={20} color="#6b7280" />;
       case 'suv':
-        return '🚙';
-      case 'pickup':
-        return '🛻';
+        return <Ionicons name="car" size={20} color="#6b7280" />;
+      case 'sedan':
+        return <Ionicons name="car" size={20} color="#6b7280" />;
+      case 'hatchback':
+        return <Ionicons name="car" size={20} color="#6b7280" />;
       default:
-        return '🚗';
+        return <Ionicons name="car" size={20} color="#6b7280" />;
     }
   };
 
+  // Filter vehicles based on status filter (client-side filtering for immediate UI response)
   const filteredVehicles = vehicles.filter(vehicle => {
-    const matchesSearch = searchQuery === '' || 
-      vehicle.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      vehicle.licensePlate?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      vehicle.makeModel?.toLowerCase().includes(searchQuery.toLowerCase());
-    
     const matchesStatus = statusFilter === 'all' || vehicle.status === statusFilter;
-    
-    return matchesSearch && matchesStatus;
+    return matchesStatus;
   });
 
   const VehicleCard: React.FC<{ vehicle: Vehicle }> = ({ vehicle }) => {
@@ -167,20 +235,16 @@ const VehiclesScreen: React.FC = () => {
       >
         <View style={styles.vehicleContent}>
           <View style={styles.vehicleIconContainer}>
-            <Text style={styles.vehicleTypeIcon}>
-              {getTypeIcon(vehicle.type)}
-            </Text>
+            {getTypeIcon(vehicle.type)}
           </View>
           
           <View style={styles.vehicleDetails}>
             <Text style={[styles.vehicleName, { color: colors.foreground }]}>
               {vehicle.licensePlate}
             </Text>
-            {vehicle.makeModel && (
-              <Text style={[styles.vehicleModel, { color: colors.mutedForeground }]}>
-                {vehicle.makeModel} {vehicle.year && `(${vehicle.year})`}
-              </Text>
-            )}
+            <Text style={[styles.vehicleModel, { color: colors.mutedForeground }]}>
+              {vehicle.makeModel || vehicle.name || vehicle.model} {vehicle.year && `(${vehicle.year})`}
+            </Text>
             
             <View style={styles.vehicleInfo}>
               {vehicle.fuelType && (
@@ -194,6 +258,15 @@ const VehiclesScreen: React.FC = () => {
                 </Text>
               )}
             </View>
+            
+            {(vehicle.driver || vehicle.driverAssigned) && (
+              <View style={styles.vehicleInfo}>
+                <UserIcon color={colors.mutedForeground} size={12} />
+                <Text style={[styles.vehicleInfoText, { color: colors.mutedForeground }]}>
+                  {(vehicle.driver || vehicle.driverAssigned)?.name}
+                </Text>
+              </View>
+            )}
           </View>
           
           <View style={[styles.statusBadge, { backgroundColor: statusBadge.bgColor }]}>
@@ -233,13 +306,21 @@ const VehiclesScreen: React.FC = () => {
       <View style={[styles.searchBar, { backgroundColor: colors.card }]}>
         <View style={styles.searchInput}>
           <SearchIcon color={colors.mutedForeground} size={20} />
-          <Text style={[styles.searchPlaceholder, { color: colors.mutedForeground }]}>
-            Search vehicles...
-          </Text>
+          <TextInput
+            style={[styles.searchTextInput, { color: colors.foreground }]}
+            placeholder="Search vehicles..."
+            placeholderTextColor={colors.mutedForeground}
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+          />
+          {searching && (
+            <ActivityIndicator size="small" color={colors.primary} style={styles.searchIndicator} />
+          )}
         </View>
         <TouchableOpacity
           style={[styles.filterButton, { backgroundColor: colors.primary }]}
           activeOpacity={0.7}
+          onPress={() => setShowFilterPanel(true)}
         >
           <FilterIcon color="#ffffff" size={16} />
         </TouchableOpacity>
@@ -329,6 +410,146 @@ const VehiclesScreen: React.FC = () => {
           </View>
         )}
       </ScrollView>
+
+      {/* Filter Panel Modal */}
+      <Modal
+        visible={showFilterPanel}
+        transparent={true}
+        animationType="slide"
+        onRequestClose={() => setShowFilterPanel(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.filterPanel, { backgroundColor: colors.background }]}>
+            {/* Filter Panel Header */}
+            <View style={[styles.filterPanelHeader, { backgroundColor: colors.primary }]}>
+              <View style={styles.filterPanelTitleRow}>
+                <FilterIcon color="#ffffff" size={20} />
+                <Text style={styles.filterPanelTitle}>Vehicle Filters</Text>
+                {getActiveFilterCount() > 0 && (
+                  <View style={styles.filterBadge}>
+                    <Text style={styles.filterBadgeText}>{getActiveFilterCount()}</Text>
+                  </View>
+                )}
+              </View>
+              <TouchableOpacity
+                style={styles.closeButton}
+                onPress={() => setShowFilterPanel(false)}
+                activeOpacity={0.7}
+              >
+                <Ionicons name="close" size={24} color="#ffffff" />
+              </TouchableOpacity>
+            </View>
+
+            {/* Filter Panel Content */}
+            <ScrollView style={styles.filterPanelContent} showsVerticalScrollIndicator={false}>
+              {/* Status Filter */}
+              <View style={styles.filterSection}>
+                <Text style={[styles.filterSectionTitle, { color: colors.foreground }]}>
+                  Status
+                </Text>
+                <View style={styles.filterOptions}>
+                  {['active', 'idle', 'maintenance', 'inactive'].map((status) => (
+                    <TouchableOpacity
+                      key={status}
+                      style={[
+                        styles.filterOption,
+                        filters.status.includes(status) && { backgroundColor: colors.primary + '20' }
+                      ]}
+                      onPress={() => toggleFilter('status', status)}
+                      activeOpacity={0.7}
+                    >
+                      <Text style={[
+                        styles.filterOptionText,
+                        { color: filters.status.includes(status) ? colors.primary : colors.mutedForeground }
+                      ]}>
+                        {status.charAt(0).toUpperCase() + status.slice(1)}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </View>
+
+              {/* Type Filter */}
+              <View style={styles.filterSection}>
+                <Text style={[styles.filterSectionTitle, { color: colors.foreground }]}>
+                  Vehicle Type
+                </Text>
+                <View style={styles.filterOptions}>
+                  {[
+                    'car', 'truck', 'van', 'suv', 'bus', 'motorcycle'
+                  ].map((type) => (
+                    <TouchableOpacity
+                      key={type}
+                      style={[
+                        styles.filterOption,
+                        filters.type.includes(type) && { backgroundColor: colors.primary + '20' }
+                      ]}
+                      onPress={() => toggleFilter('type', type)}
+                      activeOpacity={0.7}
+                    >
+                      <Text style={[
+                        styles.filterOptionText,
+                        { color: filters.type.includes(type) ? colors.primary : colors.mutedForeground }
+                      ]}>
+                        {type.charAt(0).toUpperCase() + type.slice(1)}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </View>
+
+              {/* Fuel Type Filter */}
+              <View style={styles.filterSection}>
+                <Text style={[styles.filterSectionTitle, { color: colors.foreground }]}>
+                  Fuel Type
+                </Text>
+                <View style={styles.filterOptions}>
+                  {[
+                    'gasoline', 'petrol', 'diesel', 'electric', 'hybrid', 'cng'
+                  ].map((fuelType) => (
+                    <TouchableOpacity
+                      key={fuelType}
+                      style={[
+                        styles.filterOption,
+                        filters.fuelType.includes(fuelType) && { backgroundColor: colors.primary + '20' }
+                      ]}
+                      onPress={() => toggleFilter('fuelType', fuelType)}
+                      activeOpacity={0.7}
+                    >
+                      <Text style={[
+                        styles.filterOptionText,
+                        { color: filters.fuelType.includes(fuelType) ? colors.primary : colors.mutedForeground }
+                      ]}>
+                        {fuelType.charAt(0).toUpperCase() + fuelType.slice(1)}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </View>
+            </ScrollView>
+
+            {/* Filter Panel Footer */}
+            <View style={[styles.filterPanelFooter, { borderTopColor: colors.border }]}>
+              <TouchableOpacity
+                style={[styles.clearButton, { borderColor: colors.border }]}
+                onPress={clearAllFilters}
+                activeOpacity={0.7}
+              >
+                <Text style={[styles.clearButtonText, { color: colors.mutedForeground }]}>
+                  Clear All
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.applyButton, { backgroundColor: colors.primary }]}
+                onPress={applyFilters}
+                activeOpacity={0.7}
+              >
+                <Text style={styles.applyButtonText}>Apply Filters</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 };
@@ -381,10 +602,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
   },
-  searchPlaceholder: {
+  searchTextInput: {
+    flex: 1,
     marginLeft: 10,
     fontSize: 16,
-    color: '#94a3b8',
+    paddingVertical: 4,
+  },
+  searchIndicator: {
+    marginLeft: 8,
   },
   filterButton: {
     width: 40,
@@ -453,9 +678,6 @@ const styles = StyleSheet.create({
     marginRight: 12,
     borderWidth: 1,
     borderColor: '#e2e8f0',
-  },
-  vehicleTypeIcon: {
-    fontSize: 24,
   },
   vehicleDetails: {
     flex: 1,
@@ -545,6 +767,126 @@ const styles = StyleSheet.create({
   emptySubtitle: {
     fontSize: 14,
     textAlign: 'center',
+  },
+  // Filter Panel Styles
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'flex-end',
+  },
+  filterPanel: {
+    height: '80%',
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: -2,
+    },
+    shadowOpacity: 0.25,
+    shadowRadius: 10,
+    elevation: 10,
+  },
+  filterPanelHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    borderBottomLeftRadius: 20,
+    borderBottomRightRadius: 20,
+  },
+  filterPanelTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  filterPanelTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#ffffff',
+  },
+  filterBadge: {
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    borderRadius: 12,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    minWidth: 20,
+    alignItems: 'center',
+  },
+  filterBadgeText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#ffffff',
+  },
+  closeButton: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+  },
+  filterPanelContent: {
+    flex: 1,
+    paddingHorizontal: 20,
+    paddingTop: 20,
+  },
+  filterSection: {
+    marginBottom: 24,
+  },
+  filterSectionTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    marginBottom: 12,
+  },
+  filterOptions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  filterOption: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    backgroundColor: '#f8fafc',
+  },
+  filterOptionText: {
+    fontSize: 14,
+    fontWeight: '500',
+  },
+  filterPanelFooter: {
+    flexDirection: 'row',
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    borderTopWidth: 1,
+    gap: 12,
+  },
+  clearButton: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 8,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  clearButtonText: {
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  applyButton: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  applyButtonText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#ffffff',
   },
 });
 
