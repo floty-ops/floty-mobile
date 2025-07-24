@@ -2,6 +2,7 @@
 
 import {apiService} from './api.service';
 import socketService from './socket.service';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export interface User {
   id: string;
@@ -32,11 +33,14 @@ export interface AuthState {
 
 class AuthService {
   private static instance: AuthService;
-  private tokenKey = 'accessToken';
-  private userKey = 'user';
+  private tokenKey = 'floty_accessToken';
+  private userKey = 'floty_user';
   private currentUser: User | null = null;
 
-  private constructor() {}
+  private constructor() {
+    // Initialize by loading stored auth data
+    this.loadStoredAuth();
+  }
 
   public static getInstance(): AuthService {
     if (!AuthService.instance) {
@@ -45,11 +49,31 @@ class AuthService {
     return AuthService.instance;
   }
 
+  private async loadStoredAuth(): Promise<void> {
+    try {
+      const [token, userData] = await Promise.all([
+        AsyncStorage.getItem(this.tokenKey),
+        AsyncStorage.getItem(this.userKey)
+      ]);
+
+      if (token && userData) {
+        const user = JSON.parse(userData);
+        this.currentUser = user;
+        apiService.setAccessToken(token);
+        console.log('🔐 Loaded stored auth data:', { hasToken: !!token, user: user?.name });
+      } else {
+        console.log('🔐 No stored auth data found');
+      }
+    } catch (error) {
+      console.error('Error loading stored auth data:', error);
+    }
+  }
+
   async login(credentials: LoginCredentials): Promise<AuthResponse> {
     try {
       const response = await apiService.post<AuthResponse>('/auth/login', credentials);
-      this.setToken(response.data.token);
-      this.setUser(response.data.user);
+      await this.setToken(response.data.token);
+      await this.setUser(response.data.user);
       apiService.setAccessToken(response.data.token);
       
       // Initialize socket service with the new token
@@ -71,36 +95,62 @@ class AuthService {
       // Disconnect socket service
       socketService.disconnect();
       
-      this.clearAuth();
+      await this.clearAuth();
       apiService.setAccessToken(null);
     }
   }
 
   getAccessToken(): string | null {
-    // For React Native, we'll use a simple in-memory storage for now
-    // In production, you'd want to use SecureStore or similar
     return apiService.getAccessToken();
   }
 
   getUser(): User | null {
-    // Return the current user from memory
     return this.currentUser;
   }
 
-  private setToken(token: string): void {
-    // For React Native, we'll use API service to store token
-    apiService.setAccessToken(token);
+  async isAuthenticated(): Promise<boolean> {
+    try {
+      const token = await AsyncStorage.getItem(this.tokenKey);
+      const userData = await AsyncStorage.getItem(this.userKey);
+      return !!(token && userData);
+    } catch (error) {
+      console.error('Error checking authentication status:', error);
+      return false;
+    }
   }
 
-  private setUser(user: User): void {
-    // Store user in memory
-    this.currentUser = user;
+  private async setToken(token: string): Promise<void> {
+    try {
+      await AsyncStorage.setItem(this.tokenKey, token);
+      apiService.setAccessToken(token);
+      console.log('🔐 Token saved to storage');
+    } catch (error) {
+      console.error('Error saving token:', error);
+    }
   }
 
-  private clearAuth(): void {
-    // Clear from API service and memory
-    apiService.setAccessToken(null);
-    this.currentUser = null;
+  private async setUser(user: User): Promise<void> {
+    try {
+      await AsyncStorage.setItem(this.userKey, JSON.stringify(user));
+      this.currentUser = user;
+      console.log('🔐 User data saved to storage:', user.name);
+    } catch (error) {
+      console.error('Error saving user data:', error);
+    }
+  }
+
+  private async clearAuth(): Promise<void> {
+    try {
+      await Promise.all([
+        AsyncStorage.removeItem(this.tokenKey),
+        AsyncStorage.removeItem(this.userKey)
+      ]);
+      apiService.setAccessToken(null);
+      this.currentUser = null;
+      console.log('🔐 Auth data cleared from storage');
+    } catch (error) {
+      console.error('Error clearing auth data:', error);
+    }
   }
 }
 

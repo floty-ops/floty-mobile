@@ -15,11 +15,12 @@ import { useAuth } from '../contexts/AuthContext';
 import DashboardScreen from './DashboardScreen';
 import LiveTrackingScreen from './LiveTrackingScreen';
 import NotificationsScreen from './NotificationsScreen';
+import VehiclesScreen from './VehiclesScreen';
 import ThemeToggle from '../components/ThemeToggle';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 
 
-type TabType = 'dashboard' | 'live-tracking' | 'notifications';
+type TabType = 'dashboard' | 'live-tracking' | 'notifications' | 'vehicles';
 
 // Professional Icon Components
 const BarChart3Icon: React.FC<{ color: string; size: number }> = ({ color, size }) => (
@@ -32,6 +33,10 @@ const MapPinIcon: React.FC<{ color: string; size: number }> = ({ color, size }) 
 
 const BellIcon: React.FC<{ color: string; size: number }> = ({ color, size }) => (
   <Ionicons name="notifications" size={size} color={color} />
+);
+
+const CarIcon: React.FC<{ color: string; size: number }> = ({ color, size }) => (
+  <Ionicons name="car" size={size} color={color} />
 );
 
 const MenuIcon: React.FC<{ color: string; size: number }> = ({ color, size }) => (
@@ -64,6 +69,8 @@ const LogoutIcon: React.FC<{ color: string; size: number }> = ({ color, size }) 
         return <LiveTrackingScreen />;
       case 'notifications':
         return <NotificationsScreen />;
+      case 'vehicles':
+        return <VehiclesScreen />;
       default:
         return <DashboardScreen />;
     }
@@ -131,22 +138,13 @@ const LogoutIcon: React.FC<{ color: string; size: number }> = ({ color, size }) 
           isActive={activeTab === 'dashboard'}
         />
         <DrawerItem
-          title="Live Tracking"
-          icon={<MapPinIcon color={activeTab === 'live-tracking' ? '#911403' : '#6b7280'} size={20} />}
+          title="Vehicles"
+          icon={<CarIcon color="#6b7280" size={20} />}
           onPress={() => {
-            setActiveTab('live-tracking');
+            setActiveTab('vehicles');
             drawerRef?.closeDrawer();
           }}
-          isActive={activeTab === 'live-tracking'}
-        />
-        <DrawerItem
-          title="Notifications"
-          icon={<BellIcon color={activeTab === 'notifications' ? '#911403' : '#6b7280'} size={20} />}
-          onPress={() => {
-            setActiveTab('notifications');
-            drawerRef?.closeDrawer();
-          }}
-          isActive={activeTab === 'notifications'}
+          isActive={activeTab === 'vehicles'}
         />
         
         <View style={[styles.drawerDivider, { backgroundColor: colors.border }]} />
@@ -184,11 +182,13 @@ const LogoutIcon: React.FC<{ color: string; size: number }> = ({ color, size }) 
           {activeTab === 'dashboard' && 'Dashboard'}
           {activeTab === 'live-tracking' && 'Live Tracking'}
           {activeTab === 'notifications' && 'Notifications'}
+          {activeTab === 'vehicles' && 'Vehicles'}
         </Text>
         <Text style={styles.headerSubtitle}>
           {activeTab === 'dashboard' && 'Vehicle fleet overview'}
           {activeTab === 'live-tracking' && 'Real-time monitoring'}
           {activeTab === 'notifications' && 'Alerts & updates'}
+          {activeTab === 'vehicles' && 'Manage your fleet'}
         </Text>
       </View>
       
@@ -430,13 +430,13 @@ const styles = StyleSheet.create({
   },
   drawerMenu: {
     flex: 1,
-    paddingTop: 20,
+    paddingTop: 12,
   },
   drawerItem: {
-    paddingHorizontal: 20,
-    paddingVertical: 16,
-    marginHorizontal: 12,
-    marginBottom: 4,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    marginHorizontal: 8,
+    marginBottom: 2,
     borderRadius: 8,
   },
   drawerItemContent: {

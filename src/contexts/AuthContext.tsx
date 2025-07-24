@@ -44,20 +44,35 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
   console.log('🔐 AuthProvider rendering...');
   const [state, setState] = useState<AuthState>(initialState);
 
-  const initializeAuth = () => {
+  const initializeAuth = async () => {
     try {
       console.log('Initializing auth state');
-      const accessToken = authService.getAccessToken();
-      const user = authService.getUser();
-      console.log('Auth initialization:', {hasToken: !!accessToken, hasUser: !!user, user});
+      
+      // Check if user is authenticated from storage
+      const isAuthenticated = await authService.isAuthenticated();
+      
+      if (isAuthenticated) {
+        const accessToken = authService.getAccessToken();
+        const user = authService.getUser();
+        console.log('Auth initialization: User is authenticated', {hasToken: !!accessToken, hasUser: !!user, user});
 
-      setState({
-        user,
-        accessToken,
-        refreshToken: null,
-        isAuthenticated: !!accessToken,
-        isLoading: false,
-      });
+        setState({
+          user,
+          accessToken,
+          refreshToken: null,
+          isAuthenticated: true,
+          isLoading: false,
+        });
+      } else {
+        console.log('Auth initialization: No stored auth data found');
+        setState({
+          user: null,
+          accessToken: null,
+          refreshToken: null,
+          isAuthenticated: false,
+          isLoading: false,
+        });
+      }
     } catch (error) {
       console.error('Auth initialization error:', error);
       setState({
@@ -74,9 +89,9 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
     initializeAuth();
   }, []);
 
-  const refreshAuth = () => {
+  const refreshAuth = async () => {
     console.log('Manual auth refresh triggered');
-    initializeAuth();
+    await initializeAuth();
   };
 
   const login = async (credentials: LoginCredentials): Promise<AuthResponse> => {
