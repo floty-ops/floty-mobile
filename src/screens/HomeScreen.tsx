@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -20,6 +20,7 @@ import VehicleDetailScreen from './VehicleDetailScreen';
 import RoutePlaybackScreen from './RoutePlaybackScreen';
 import ThemeToggle from '../components/ThemeToggle';
 import Ionicons from 'react-native-vector-icons/Ionicons';
+import { useNotifications } from '../contexts/NotificationContext';
 
 
 type TabType = 'dashboard' | 'live-tracking' | 'notifications' | 'vehicles' | 'vehicle-detail' | 'route-playback';
@@ -60,14 +61,40 @@ const LogoutIcon: React.FC<{ color: string; size: number }> = ({ color, size }) 
   const HomeScreen: React.FC = () => {
   const { colors, isDark } = useTheme();
   const { user, logout } = useAuth();
+  const { requestPermission } = useNotifications();
   const [activeTab, setActiveTab] = useState<TabType>('dashboard');
   const [vehicleDetailId, setVehicleDetailId] = useState<number | null>(null);
   const [drawerRef, setDrawerRef] = useState<any>(null);
   const [showVehicleFilter, setShowVehicleFilter] = useState(false);
   const [showRoutePlaybackFilter, setShowRoutePlaybackFilter] = useState(false);
+  const [permissionRequested, setPermissionRequested] = useState(false);
 
   // Debug: Log when showRoutePlaybackFilter changes
   console.log('🔍 HomeScreen - showRoutePlaybackFilter:', showRoutePlaybackFilter);
+
+  // Automatic notification permission request when user lands on home page
+  useEffect(() => {
+    const requestNotificationPermission = async () => {
+      if (!permissionRequested) {
+        console.log('🔔 HomeScreen - Automatically requesting notification permission...');
+        try {
+          await requestPermission();
+          setPermissionRequested(true);
+          console.log('🔔 HomeScreen - Notification permission request completed');
+        } catch (error) {
+          console.log('🔔 HomeScreen - Notification permission request failed:', error);
+          setPermissionRequested(true); // Don't retry if failed
+        }
+      }
+    };
+
+    // Request permission after a short delay to ensure app is fully loaded
+    const timer = setTimeout(() => {
+      requestNotificationPermission();
+    }, 1000);
+
+    return () => clearTimeout(timer);
+  }, [permissionRequested, requestPermission]);
 
   const renderTabContent = () => {
     switch (activeTab) {

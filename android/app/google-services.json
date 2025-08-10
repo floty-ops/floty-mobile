@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "84594156947",
+    "project_id": "floty-d8a5b",
+    "storage_bucket": "floty-d8a5b.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:84594156947:android:5a84d38817b05b6d40f466",
+        "android_client_info": {
+          "package_name": "com.floty"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDB5Djv4TygjlUFWIU8vPHLPeRYn3F3BRU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

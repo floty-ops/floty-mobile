@@ -15,6 +15,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { alertService, Alert as AlertData, AlertType, AlertStatus, AlertSeverity } from '../services/alert.service';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 
+
 const { width } = Dimensions.get('window');
 
 // Professional Icon Components
@@ -389,6 +390,8 @@ const NotificationsScreen: React.FC = () => {
           </View>
         </View>
       </View>
+
+
 
       {/* Notifications List */}
       <ScrollView

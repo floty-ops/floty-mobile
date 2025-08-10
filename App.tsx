@@ -9,6 +9,7 @@ import React, { useEffect, useState } from 'react';
 import { View, Text, ActivityIndicator, StyleSheet } from 'react-native';
 import { ThemeProvider, useTheme } from './src/contexts/ThemeContext';
 import { AuthProvider, useAuth } from './src/contexts/AuthContext';
+import { NotificationProvider } from './src/contexts/NotificationContext';
 import LoginScreen from './src/screens/LoginScreen';
 import HomeScreen from './src/screens/HomeScreen';
 import SplashScreen from './src/components/SplashScreen';
@@ -18,6 +19,11 @@ const AppContent: React.FC = () => {
   const { mounted } = useTheme();
 
   console.log('🔍 AppContent render:', { user, isLoading, isAuthenticated, themeMounted: mounted });
+  
+  // Log when app starts to help with FCM token debugging
+  useEffect(() => {
+    console.log('🚀 Floty app started - FCM token will be generated soon...');
+  }, []);
 
   // Show splash screen while theme is loading or auth is loading
   if (!mounted || isLoading) {
@@ -38,7 +44,9 @@ const App: React.FC = () => {
   return (
     <ThemeProvider>
       <AuthProvider>
-        <AppContent />
+        <NotificationProvider>
+          <AppContent />
+        </NotificationProvider>
       </AuthProvider>
     </ThemeProvider>
   );
