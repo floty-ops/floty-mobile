@@ -122,7 +122,7 @@ class AuthService {
   private async setToken(token: string): Promise<void> {
     try {
       await AsyncStorage.setItem(this.tokenKey, token);
-      apiService.setAccessToken(token);
+    apiService.setAccessToken(token);
       console.log('🔐 Token saved to storage');
     } catch (error) {
       console.error('Error saving token:', error);
@@ -132,7 +132,7 @@ class AuthService {
   private async setUser(user: User): Promise<void> {
     try {
       await AsyncStorage.setItem(this.userKey, JSON.stringify(user));
-      this.currentUser = user;
+    this.currentUser = user;
       console.log('🔐 User data saved to storage:', user.name);
     } catch (error) {
       console.error('Error saving user data:', error);
@@ -145,8 +145,8 @@ class AuthService {
         AsyncStorage.removeItem(this.tokenKey),
         AsyncStorage.removeItem(this.userKey)
       ]);
-      apiService.setAccessToken(null);
-      this.currentUser = null;
+    apiService.setAccessToken(null);
+    this.currentUser = null;
       console.log('🔐 Auth data cleared from storage');
     } catch (error) {
       console.error('Error clearing auth data:', error);

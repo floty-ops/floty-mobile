@@ -163,8 +163,8 @@ const NotificationsScreen: React.FC = () => {
           alert.id === alertId
             ? { ...alert, status: newStatus }
             : alert
-        )
-      );
+      )
+    );
       
       // Refresh unread count
       if (user?.clientId) {
@@ -267,7 +267,7 @@ const NotificationsScreen: React.FC = () => {
       
       if (diffInMinutes < 1) return 'Just now';
       if (diffInMinutes < 60) return `${diffInMinutes} minute${diffInMinutes > 1 ? 's' : ''} ago`;
-      
+
       const diffInHours = Math.floor(diffInMinutes / 60);
       if (diffInHours < 24) return `${diffInHours} hour${diffInHours > 1 ? 's' : ''} ago`;
       
@@ -362,7 +362,7 @@ const NotificationsScreen: React.FC = () => {
         <View style={styles.totalAlertsHeader}>
           <Text style={[styles.totalAlertsTitle, { color: colors.foreground }]}>
             Total Alerts
-          </Text>
+            </Text>
           <Text style={[styles.totalAlertsCount, { color: '#911403' }]}>
             {totalItems.toLocaleString()}
           </Text>

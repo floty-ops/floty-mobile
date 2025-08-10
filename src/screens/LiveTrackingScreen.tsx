@@ -796,7 +796,7 @@ const LiveTrackingScreen: React.FC = () => {
               />
             </Mapbox.VectorSource>
           )}
-
+          
           <Mapbox.Camera
             centerCoordinate={centerCoordinate}
             zoomLevel={currentZoom}

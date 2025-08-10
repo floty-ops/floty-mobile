@@ -52,14 +52,14 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
       const isAuthenticated = await authService.isAuthenticated();
       
       if (isAuthenticated) {
-        const accessToken = authService.getAccessToken();
-        const user = authService.getUser();
+      const accessToken = authService.getAccessToken();
+      const user = authService.getUser();
         console.log('Auth initialization: User is authenticated', {hasToken: !!accessToken, hasUser: !!user, user});
 
-        setState({
-          user,
-          accessToken,
-          refreshToken: null,
+      setState({
+        user,
+        accessToken,
+        refreshToken: null,
           isAuthenticated: true,
           isLoading: false,
         });
@@ -70,8 +70,8 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
           accessToken: null,
           refreshToken: null,
           isAuthenticated: false,
-          isLoading: false,
-        });
+        isLoading: false,
+      });
       }
     } catch (error) {
       console.error('Auth initialization error:', error);

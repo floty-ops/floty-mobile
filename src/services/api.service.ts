@@ -249,72 +249,72 @@ class ApiService {
 
   async get<T>(endpoint: string, params?: Record<string, any>): Promise<ApiResponse<T>> {
     return this.retryRequest(async () => {
-      const url = new URL(`${this.baseURL}${endpoint}`);
-      
-      if (params) {
-        Object.keys(params).forEach(key => {
-          const value = params[key];
-          if (value !== undefined && value !== null && value !== '') {
-            const stringValue = typeof value === 'object' ? JSON.stringify(value) : String(value);
-            url.searchParams.append(key, stringValue);
-          }
-        });
-      }
+    const url = new URL(`${this.baseURL}${endpoint}`);
+    
+    if (params) {
+      Object.keys(params).forEach(key => {
+        const value = params[key];
+        if (value !== undefined && value !== null && value !== '') {
+          const stringValue = typeof value === 'object' ? JSON.stringify(value) : String(value);
+          url.searchParams.append(key, stringValue);
+        }
+      });
+    }
 
-      console.log('🌐 GET Request URL:', url.toString());
-      console.log('🌐 GET Request headers:', this.getAuthHeaders());
+    console.log('🌐 GET Request URL:', url.toString());
+    console.log('🌐 GET Request headers:', this.getAuthHeaders());
 
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 30000); // 30 second timeout
-      
-      try {
-        const response = await fetch(url.toString(), {
-          method: 'GET',
-          headers: this.getAuthHeaders(),
+
+    try {
+      const response = await fetch(url.toString(), {
+        method: 'GET',
+        headers: this.getAuthHeaders(),
           signal: controller.signal,
-        });
-        
+      });
+
         clearTimeout(timeoutId);
-        return this.handleResponse<T>(response);
-      } catch (error) {
+      return this.handleResponse<T>(response);
+    } catch (error) {
         clearTimeout(timeoutId);
-        throw error;
-      }
+      throw error;
+    }
     });
   }
 
   async post<T>(endpoint: string, data?: any): Promise<ApiResponse<T>> {
     return this.retryRequest(async () => {
-      const url = `${this.baseURL}${endpoint}`;
-      console.log('🌐 POST Request URL:', url);
-      console.log('🌐 POST Request headers:', this.getAuthHeaders());
-      console.log('🌐 POST Request data:', data);
+    const url = `${this.baseURL}${endpoint}`;
+    console.log('🌐 POST Request URL:', url);
+    console.log('🌐 POST Request headers:', this.getAuthHeaders());
+    console.log('🌐 POST Request data:', data);
       
       const { controller, timeoutId } = this.createTimeoutController(30000);
-      
-      try {
-        const response = await fetch(url, {
-          method: 'POST',
-          headers: this.getAuthHeaders(),
-          body: data ? JSON.stringify(data) : undefined,
+    
+    try {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: this.getAuthHeaders(),
+        body: data ? JSON.stringify(data) : undefined,
           signal: controller.signal,
-        });
-        
+      });
+
         clearTimeout(timeoutId);
-        return this.handleResponse<T>(response);
-      } catch (error) {
+      return this.handleResponse<T>(response);
+    } catch (error) {
         clearTimeout(timeoutId);
-        throw error;
-      }
+      throw error;
+    }
     });
   }
 
   async put<T>(endpoint: string, data?: any): Promise<ApiResponse<T>> {
     return this.retryRequest(async () => {
-      const url = `${this.baseURL}${endpoint}`;
-      console.log('🌐 PUT Request URL:', url);
-      console.log('🌐 PUT Request data:', data);
-      
+    const url = `${this.baseURL}${endpoint}`;
+    console.log('🌐 PUT Request URL:', url);
+    console.log('🌐 PUT Request data:', data);
+    
       const response = await fetch(url, {
         method: 'PUT',
         headers: this.getAuthHeaders(),
@@ -328,10 +328,10 @@ class ApiService {
 
   async patch<T>(endpoint: string, data?: any): Promise<ApiResponse<T>> {
     return this.retryRequest(async () => {
-      const url = `${this.baseURL}${endpoint}`;
-      console.log('🌐 PATCH Request URL:', url);
-      console.log('🌐 PATCH Request data:', data);
-      
+    const url = `${this.baseURL}${endpoint}`;
+    console.log('🌐 PATCH Request URL:', url);
+    console.log('🌐 PATCH Request data:', data);
+    
       const response = await fetch(url, {
         method: 'PATCH',
         headers: this.getAuthHeaders(),
@@ -345,9 +345,9 @@ class ApiService {
 
   async delete<T>(endpoint: string): Promise<ApiResponse<T>> {
     return this.retryRequest(async () => {
-      const url = `${this.baseURL}${endpoint}`;
-      console.log('🌐 DELETE Request URL:', url);
-      
+    const url = `${this.baseURL}${endpoint}`;
+    console.log('🌐 DELETE Request URL:', url);
+    
       const response = await fetch(url, {
         method: 'DELETE',
         headers: this.getAuthHeaders(),

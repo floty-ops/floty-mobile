@@ -61,7 +61,11 @@ interface VehicleFilters {
   driverAssigned: string[];
 }
 
-const VehiclesScreen: React.FC = () => {
+interface VehiclesScreenProps {
+  onVehiclePress?: (vehicleId: number) => void;
+}
+
+const VehiclesScreen: React.FC<VehiclesScreenProps> = ({ onVehiclePress }) => {
   const { colors } = useTheme();
   const { user } = useAuth();
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
@@ -232,6 +236,11 @@ const VehiclesScreen: React.FC = () => {
       <TouchableOpacity
         style={[styles.vehicleCard, { backgroundColor: colors.card }]}
         activeOpacity={0.7}
+        onPress={() => {
+          if (onVehiclePress) {
+            onVehiclePress(vehicle.id);
+          }
+        }}
       >
         <View style={styles.vehicleContent}>
           <View style={styles.vehicleIconContainer}>

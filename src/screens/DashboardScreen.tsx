@@ -396,20 +396,20 @@ const DashboardScreen: React.FC = () => {
                 }
               ]}>
               <View style={styles.featureItemContent}>
-                {feature.enabled ? (
-                  <CheckCircleIcon color="#10b981" size={16} />
-                ) : (
-                  <AlertTriangleIcon color="#f59e0b" size={16} />
-                )}
-                <Text style={[
-                  styles.featureItemText,
-                  { 
-                    color: feature.enabled ? '#047857' : '#b45309',
-                    fontWeight: '600'
-                  }
+              {feature.enabled ? (
+                <CheckCircleIcon color="#10b981" size={16} />
+              ) : (
+                <AlertTriangleIcon color="#f59e0b" size={16} />
+              )}
+              <Text style={[
+                styles.featureItemText,
+                { 
+                  color: feature.enabled ? '#047857' : '#b45309',
+                  fontWeight: '600'
+                }
                 ]} numberOfLines={2}>
-                  {featureId.replace(/_/g, ' ')}
-                </Text>
+                {featureId.replace(/_/g, ' ')}
+              </Text>
               </View>
             </View>
           ))}

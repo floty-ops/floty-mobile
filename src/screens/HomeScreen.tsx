@@ -16,11 +16,13 @@ import DashboardScreen from './DashboardScreen';
 import LiveTrackingScreen from './LiveTrackingScreen';
 import NotificationsScreen from './NotificationsScreen';
 import VehiclesScreen from './VehiclesScreen';
+import VehicleDetailScreen from './VehicleDetailScreen';
+import RoutePlaybackScreen from './RoutePlaybackScreen';
 import ThemeToggle from '../components/ThemeToggle';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 
 
-type TabType = 'dashboard' | 'live-tracking' | 'notifications' | 'vehicles';
+type TabType = 'dashboard' | 'live-tracking' | 'notifications' | 'vehicles' | 'vehicle-detail' | 'route-playback';
 
 // Professional Icon Components
 const BarChart3Icon: React.FC<{ color: string; size: number }> = ({ color, size }) => (
@@ -59,7 +61,13 @@ const LogoutIcon: React.FC<{ color: string; size: number }> = ({ color, size }) 
   const { colors, isDark } = useTheme();
   const { user, logout } = useAuth();
   const [activeTab, setActiveTab] = useState<TabType>('dashboard');
+  const [vehicleDetailId, setVehicleDetailId] = useState<number | null>(null);
   const [drawerRef, setDrawerRef] = useState<any>(null);
+  const [showVehicleFilter, setShowVehicleFilter] = useState(false);
+  const [showRoutePlaybackFilter, setShowRoutePlaybackFilter] = useState(false);
+
+  // Debug: Log when showRoutePlaybackFilter changes
+  console.log('🔍 HomeScreen - showRoutePlaybackFilter:', showRoutePlaybackFilter);
 
   const renderTabContent = () => {
     switch (activeTab) {
@@ -70,7 +78,28 @@ const LogoutIcon: React.FC<{ color: string; size: number }> = ({ color, size }) 
       case 'notifications':
         return <NotificationsScreen />;
       case 'vehicles':
-        return <VehiclesScreen />;
+        return <VehiclesScreen onVehiclePress={(vehicleId) => {
+          setVehicleDetailId(vehicleId);
+          setActiveTab('vehicle-detail');
+        }} />;
+      case 'vehicle-detail':
+        return vehicleDetailId ? (
+          <VehicleDetailScreen 
+            vehicleId={vehicleDetailId} 
+            onBack={() => {
+              setActiveTab('vehicles');
+              setVehicleDetailId(null);
+            }}
+            showFilter={showVehicleFilter}
+            onFilterClose={() => setShowVehicleFilter(false)}
+          />
+        ) : <VehiclesScreen />;
+      case 'route-playback':
+        return <RoutePlaybackScreen 
+          onBack={() => setActiveTab('dashboard')} 
+          showFilter={showRoutePlaybackFilter}
+          onFilterClose={() => setShowRoutePlaybackFilter(false)}
+        />;
       default:
         return <DashboardScreen />;
     }
@@ -146,6 +175,15 @@ const LogoutIcon: React.FC<{ color: string; size: number }> = ({ color, size }) 
           }}
           isActive={activeTab === 'vehicles'}
         />
+        <DrawerItem
+          title="Route Playback"
+          icon={<MapPinIcon color="#6b7280" size={20} />}
+          onPress={() => {
+            setActiveTab('route-playback');
+            drawerRef?.closeDrawer();
+          }}
+          isActive={activeTab === 'route-playback'}
+        />
         
         <View style={[styles.drawerDivider, { backgroundColor: colors.border }]} />
         
@@ -171,11 +209,30 @@ const LogoutIcon: React.FC<{ color: string; size: number }> = ({ color, size }) 
 
   const renderHeader = () => (
     <View style={styles.header}>
+      {activeTab === 'vehicle-detail' ? (
+        <TouchableOpacity
+          style={styles.menuButton}
+          onPress={() => {
+            setActiveTab('vehicles');
+            setVehicleDetailId(null);
+          }}>
+          <Ionicons name="arrow-back" size={24} color="#ffffff" />
+        </TouchableOpacity>
+      ) : activeTab === 'route-playback' ? (
+        <TouchableOpacity
+          style={styles.menuButton}
+          onPress={() => {
+            setActiveTab('dashboard');
+          }}>
+          <Ionicons name="arrow-back" size={24} color="#ffffff" />
+        </TouchableOpacity>
+      ) : (
       <TouchableOpacity
         style={styles.menuButton}
         onPress={() => drawerRef?.openDrawer()}>
         <MenuIcon color="#ffffff" size={24} />
       </TouchableOpacity>
+      )}
       
       <View style={styles.headerContent}>
         <Text style={styles.headerTitle}>
@@ -183,16 +240,40 @@ const LogoutIcon: React.FC<{ color: string; size: number }> = ({ color, size }) 
           {activeTab === 'live-tracking' && 'Live Tracking'}
           {activeTab === 'notifications' && 'Notifications'}
           {activeTab === 'vehicles' && 'Vehicles'}
+          {activeTab === 'vehicle-detail' && 'Vehicle Details'}
+          {activeTab === 'route-playback' && 'Route Playback'}
         </Text>
         <Text style={styles.headerSubtitle}>
           {activeTab === 'dashboard' && 'Vehicle fleet overview'}
           {activeTab === 'live-tracking' && 'Real-time monitoring'}
           {activeTab === 'notifications' && 'Alerts & updates'}
           {activeTab === 'vehicles' && 'Manage your fleet'}
+          {activeTab === 'vehicle-detail' && 'Vehicle information & status'}
+          {activeTab === 'route-playback' && 'Historical route analysis'}
         </Text>
       </View>
       
+      {activeTab === 'vehicle-detail' ? (
+        <TouchableOpacity
+          style={styles.menuButton}
+          onPress={() => {
+            setShowVehicleFilter(true);
+          }}>
+          <Ionicons name="filter" size={24} color="#ffffff" />
+        </TouchableOpacity>
+      ) : activeTab === 'route-playback' ? (
+        <TouchableOpacity
+          style={styles.menuButton}
+          onPress={() => {
+            console.log('🔍 Route Playback filter button pressed');
+            console.log('🔍 Setting showRoutePlaybackFilter to true');
+            setShowRoutePlaybackFilter(true);
+          }}>
+          <Ionicons name="filter" size={24} color="#ffffff" />
+        </TouchableOpacity>
+      ) : (
       <ThemeToggle variant="button" size="small" />
+      )}
     </View>
   );
 
