@@ -1,6 +1,8 @@
+import { EXPO_PUBLIC_SOCKET_URL } from '@env';
+
 export const socketConfig = {
   // Socket server URL - can be overridden by environment variables
-  socketUrl: process.env.EXPO_PUBLIC_SOCKET_URL || 'http://localhost:3006',
+  socketUrl: EXPO_PUBLIC_SOCKET_URL || 'http://localhost:3006',
   
   // Socket namespace
   namespace: '/socket',
