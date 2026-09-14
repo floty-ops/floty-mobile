@@ -1,4 +1,7 @@
-import { EXPO_PUBLIC_SOCKET_URL } from '@env';
+import Constants from 'expo-constants';
+
+const EXPO_PUBLIC_SOCKET_URL =
+  process.env.EXPO_PUBLIC_SOCKET_URL || Constants.expoConfig?.extra?.socketUrl;
 
 export const socketConfig = {
   // Socket server URL - can be overridden by environment variables

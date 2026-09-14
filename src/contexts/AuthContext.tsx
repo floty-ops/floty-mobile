@@ -1,6 +1,6 @@
 // Auth Context for React Native - Matches Frontend Implementation
 
-import React, {createContext, useContext, useEffect, useState} from 'react';
+import React, {createContext, useCallback, useContext, useEffect, useState} from 'react';
 import {
   AuthState,
   LoginCredentials,
@@ -12,7 +12,8 @@ import {authService} from '../services/auth.service';
 interface AuthContextType extends AuthState {
   login: (credentials: LoginCredentials) => Promise<AuthResponse>;
   logout: () => Promise<void>;
-  refreshAuth: () => void;
+  refreshAuth: () => Promise<void>;
+  refreshProfile: () => Promise<User>;
 }
 
 const initialState: AuthState = {
@@ -35,16 +36,15 @@ const AuthContext = createContext<AuthContextType>({
   logout: async () => {
     throw new Error('AuthProvider not initialized');
   },
-  refreshAuth: () => {
-    throw new Error('AuthProvider not initialized');
-  },
+  refreshAuth: async () => { throw new Error('AuthProvider not initialized'); },
+  refreshProfile: async () => { throw new Error('AuthProvider not initialized'); },
 });
 
 export function AuthProvider({children}: {children: React.ReactNode}) {
   console.log('🔐 AuthProvider rendering...');
   const [state, setState] = useState<AuthState>(initialState);
 
-  const initializeAuth = async () => {
+  const initializeAuth = useCallback(async () => {
     try {
       console.log('Initializing auth state');
       
@@ -83,16 +83,22 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
         isLoading: false,
       });
     }
-  };
+  }, []);
 
   useEffect(() => {
     initializeAuth();
-  }, []);
+  }, [initializeAuth]);
 
-  const refreshAuth = async () => {
+  const refreshAuth = useCallback(async () => {
     console.log('Manual auth refresh triggered');
     await initializeAuth();
-  };
+  }, [initializeAuth]);
+
+  const refreshProfile = useCallback(async (): Promise<User> => {
+    const profile = await authService.getProfile();
+    setState(current => ({...current, user: profile}));
+    return profile;
+  }, []);
 
   const login = async (credentials: LoginCredentials): Promise<AuthResponse> => {
     try {
@@ -140,6 +146,7 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
     login,
     logout,
     refreshAuth,
+    refreshProfile,
   };
 
   console.log('🔐 AuthProvider value:', value);

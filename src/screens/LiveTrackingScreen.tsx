@@ -117,7 +117,9 @@ interface VehicleLiveData {
   coolantTemperature?: number;
 }
 
-const LiveTrackingScreen: React.FC = () => {
+interface LiveTrackingScreenProps { assignedOnly?: boolean; }
+
+const LiveTrackingScreen: React.FC<LiveTrackingScreenProps> = ({assignedOnly = false}) => {
   const { colors } = useTheme();
   const { user } = useAuth();
   const mapRef = useRef<Mapbox.MapView>(null);
@@ -199,29 +201,52 @@ const LiveTrackingScreen: React.FC = () => {
           console.log('✅ User location obtained:', actualLocation);
         },
         (error) => {
-          console.error('❌ Error getting current position:', error);
+          // A cold high-accuracy GPS fix can time out on physical devices. Retry
+          // with the network provider before falling back to the default map view.
+          if (error.code === 3 || error.code === 2) {
+            console.warn('📍 Precise location unavailable; trying network location');
+            Geolocation.getCurrentPosition(
+              (position) => {
+                const fallbackLocation: [number, number] = [
+                  position.coords.longitude,
+                  position.coords.latitude,
+                ];
+                setUserLocation(fallbackLocation);
+                setCenterCoordinate(fallbackLocation);
+                setCurrentZoom(12);
+                setIsGettingLocation(false);
+                console.log('✅ Network location obtained:', fallbackLocation);
+              },
+              (fallbackError) => {
+                console.warn('📍 Device location unavailable; using default map center', fallbackError.code);
+                setUserLocation(defaultLocation);
+                setCenterCoordinate(defaultLocation);
+                setCurrentZoom(10);
+                setIsGettingLocation(false);
+              },
+              {
+                enableHighAccuracy: false,
+                timeout: 15000,
+                maximumAge: 300000,
+              },
+            );
+            return;
+          }
+
+          console.warn('📍 Unable to get current position:', error.code);
           setIsGettingLocation(false);
-          // Fallback to default location
           setUserLocation(defaultLocation);
           setCenterCoordinate(defaultLocation);
           setCurrentZoom(10);
-          console.log('📍 Using default location:', defaultLocation);
-          
-          // Show user-friendly error message
+
           if (error.code === 1) {
-            Alert.alert('Location Error', 'Location permission denied. Please enable location access in settings.');
-          } else if (error.code === 2) {
-            Alert.alert('Location Error', 'Location unavailable. Please check your GPS settings.');
-          } else if (error.code === 3) {
-            Alert.alert('Location Error', 'Location request timed out. Please try again.');
-          } else {
-            Alert.alert('Location Error', 'Unable to get your location. Using default location.');
+            Alert.alert('Location Permission Required', 'Please enable location access in your device settings.');
           }
         },
         {
           enableHighAccuracy: true,
-          timeout: 15000,
-          maximumAge: 30000
+          timeout: 30000,
+          maximumAge: 60000
         }
       );
     } catch (error) {
@@ -253,7 +278,9 @@ const LiveTrackingScreen: React.FC = () => {
       try {
         setLoading(true);
         setError(null);
-        
+
+        // Matches web's live-tracking page: super admins have no clientId of
+        // their own, so fall back to client 3 (see app/live-tracking/page.tsx).
         const clientId = Number(user?.clientId) || 3;
         const response = await apiService.get('/vehicles/live-tracking', { clientId });
         const liveTrackingData = response.data as any[];
@@ -320,7 +347,7 @@ const LiveTrackingScreen: React.FC = () => {
           // Match vehicle by vehicleId or license plate
           if (data.vehicleId?.toString() === vehicle.id || 
               data.licensePlate === vehicle.licensePlate ||
-              (coordinates && vehicle.location?.coordinates &&
+              (!assignedOnly && coordinates && vehicle.location?.coordinates &&
                Math.abs(coordinates[0] - vehicle.location.coordinates[0]) < 0.001 &&
                Math.abs(coordinates[1] - vehicle.location.coordinates[1]) < 0.001)) {
             
@@ -386,7 +413,7 @@ const LiveTrackingScreen: React.FC = () => {
         socketService.unsubscribeFromClient(user.clientId.toString());
       }
     };
-  }, [user]);
+  }, [user, assignedOnly]);
 
   // Fallback polling for data refresh (less frequent since we have real-time updates)
   useEffect(() => {
@@ -1343,4 +1370,4 @@ const styles = StyleSheet.create({
   },
 });
 
-export default LiveTrackingScreen; 
+export default LiveTrackingScreen;

@@ -1,12 +1,13 @@
 buildscript {
     ext {
-        buildToolsVersion = "34.0.0"
+        buildToolsVersion = "36.0.0"
         minSdkVersion = 24
-        compileSdkVersion = 34
-        targetSdkVersion = 34
-        kotlinVersion = "1.8.0"
-        // Add Mapbox version configuration
-        RNMapboxMapsVersion = '10.16.0'
+        compileSdkVersion = 36
+        targetSdkVersion = 36
+        kotlinVersion = "2.1.20"
+        // @rnmapbox/maps 10.2.0 selects the NDK 27 artifact when targeting API 35+.
+        // That artifact is available in Mapbox Native SDK v11, not v10.
+        RNMapboxMapsVersion = '11.15.2'
     }
     repositories {
         google()
@@ -20,6 +21,7 @@ buildscript {
     }
 }
 
+apply plugin: "expo-root-project"
 apply plugin: "com.facebook.react.rootproject"
 
 allprojects {

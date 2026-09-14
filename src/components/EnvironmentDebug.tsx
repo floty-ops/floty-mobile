@@ -1,11 +1,16 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import {
-  EXPO_PUBLIC_API_URL,
-  EXPO_PUBLIC_SOCKET_URL,
-  EXPO_PUBLIC_MAPBOX_TOKEN,
-  EXPO_PUBLIC_ENV,
-} from '@env';
+import Constants from 'expo-constants';
+
+const expoExtra = Constants.expoConfig?.extra;
+const EXPO_PUBLIC_API_URL =
+  process.env.EXPO_PUBLIC_API_URL || expoExtra?.apiUrl;
+const EXPO_PUBLIC_SOCKET_URL =
+  process.env.EXPO_PUBLIC_SOCKET_URL || expoExtra?.socketUrl;
+const EXPO_PUBLIC_MAPBOX_TOKEN =
+  process.env.EXPO_PUBLIC_MAPBOX_TOKEN || expoExtra?.mapboxToken;
+const EXPO_PUBLIC_ENV =
+  process.env.EXPO_PUBLIC_ENV || expoExtra?.environment;
 
 interface EnvironmentDebugProps {
   visible?: boolean;

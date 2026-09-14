@@ -102,7 +102,11 @@ interface User {
   status: 'active' | 'inactive' | 'suspended';
 }
 
-const DashboardScreen: React.FC = () => {
+interface DashboardScreenProps {
+  onViewLiveTracking?: () => void;
+}
+
+const DashboardScreen: React.FC<DashboardScreenProps> = ({onViewLiveTracking}) => {
   const { colors } = useTheme();
   const { user } = useAuth();
   const [isLoading, setIsLoading] = useState(true);
@@ -115,6 +119,7 @@ const DashboardScreen: React.FC = () => {
     totalAlerts: 0,
   });
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
+  const [liveVehicles, setLiveVehicles] = useState<Vehicle[]>([]);
   const [users, setUsers] = useState<User[]>([]);
   const [socketConnected, setSocketConnected] = useState(true);
   const [lastUpdate, setLastUpdate] = useState(new Date());
@@ -128,33 +133,71 @@ const DashboardScreen: React.FC = () => {
     try {
       setIsLoading(true);
       
-      // Get client ID from user or use default - ensure it's a number
-      const clientId = Number(user?.clientId) || 3;
-      
-      console.log('🔍 Loading dashboard data for clientId:', clientId, 'type:', typeof clientId);
+      // The backend scopes dashboard data from the authenticated user/token.
+      // Match the web app and do not send clientId as a query parameter. The
+      // users endpoint currently rejects query-string clientId values as 400.
+      console.log('🔍 Loading dashboard data for authenticated user');
       console.log('🔍 User data:', user);
       
-      // Load vehicles and users using the same APIs as frontend
-      const [vehiclesResponse, usersResponse] = await Promise.all([
-        apiService.get('/vehicles', { clientId, limit: 1000 }),
-        // For now, skip users API call since it's causing issues
-        // apiService.get('/users/management/list', { page: 1, limit: 1000, clientId })
-        Promise.resolve({ data: { data: [] } }) // Placeholder for users
+      // Use the same APIs and pagination as the web dashboard. The API uses the
+      // authenticated user's client, so clientId is only supplied when present.
+      const [vehiclesResult, liveVehiclesResult, usersResult, geofencesResult] = await Promise.allSettled([
+        apiService.get('/vehicles', { page: 1, limit: 1000 }),
+        apiService.get('/vehicles/live-tracking'),
+        apiService.get('/users/management/list', { page: 1, limit: 1000 }),
+        apiService.get('/geofences', { page: 1, limit: 1000 }),
       ]);
 
-      const vehiclesData = vehiclesResponse.data?.data || vehiclesResponse.data || [];
-      const usersData = usersResponse.data?.data || usersResponse.data || [];
+      const vehiclesPayload = vehiclesResult.status === 'fulfilled'
+        ? vehiclesResult.value.data
+        : null;
+      const usersPayload = usersResult.status === 'fulfilled'
+        ? usersResult.value.data
+        : null;
+      const liveVehiclesPayload = liveVehiclesResult.status === 'fulfilled'
+        ? liveVehiclesResult.value.data
+        : null;
+      const geofencesPayload = geofencesResult.status === 'fulfilled'
+        ? geofencesResult.value.data
+        : null;
+
+      const vehiclesData = Array.isArray(vehiclesPayload)
+        ? vehiclesPayload
+        : vehiclesPayload?.data || [];
+      const usersData = Array.isArray(usersPayload)
+        ? usersPayload
+        : usersPayload?.data || [];
+      const liveVehiclesData = Array.isArray(liveVehiclesPayload)
+        ? liveVehiclesPayload
+        : liveVehiclesPayload?.data || [];
+      const geofencesData = Array.isArray(geofencesPayload)
+        ? geofencesPayload
+        : geofencesPayload?.data || [];
+
+      if (vehiclesResult.status === 'rejected') {
+        console.error('Failed to load dashboard vehicles:', vehiclesResult.reason);
+      }
+      if (usersResult.status === 'rejected') {
+        console.error('Failed to load dashboard users:', usersResult.reason);
+      }
+      if (liveVehiclesResult.status === 'rejected') {
+        console.error('Failed to load live tracking vehicles:', liveVehiclesResult.reason);
+      }
+      if (geofencesResult.status === 'rejected') {
+        console.error('Failed to load dashboard geofences:', geofencesResult.reason);
+      }
 
       setVehicles(vehiclesData);
+      setLiveVehicles(liveVehiclesData);
       setUsers(usersData);
 
-      // Calculate stats like frontend
+      // Prefer authoritative totals returned by paginated endpoints.
       const stats = {
-        totalVehicles: vehiclesData.length,
+        totalVehicles: vehiclesPayload?.total ?? vehiclesData.length,
         activeVehicles: vehiclesData.filter((v: Vehicle) => v.status === 'active').length,
-        totalUsers: usersData.length,
+        totalUsers: usersPayload?.total ?? usersData.length,
         activeUsers: usersData.filter((u: User) => u.status === 'active').length,
-        totalGeofences: 0, // TODO: Implement geofence service
+        totalGeofences: geofencesPayload?.total ?? geofencesData.length,
         totalAlerts: 0, // TODO: Implement alerts service
       };
       
@@ -187,9 +230,11 @@ const DashboardScreen: React.FC = () => {
     }
   };
 
-  const getActiveVehicles = () => vehicles.filter(v => v.status === 'active');
-  const getIdleVehicles = () => vehicles.filter(v => v.status === 'idle');
-  const getInactiveVehicles = () => vehicles.filter(v => v.status === 'inactive');
+  // Match the web dashboard: live status comes from /vehicles/live-tracking,
+  // where the backend derives it from ignition and current speed.
+  const getActiveVehicles = () => liveVehicles.filter(v => v.status === 'active');
+  const getIdleVehicles = () => liveVehicles.filter(v => v.status === 'idle');
+  const getInactiveVehicles = () => liveVehicles.filter(v => v.status === 'inactive');
 
   const StatCard: React.FC<{
     title: string;
@@ -309,7 +354,9 @@ const DashboardScreen: React.FC = () => {
 
           <TouchableOpacity
             style={[styles.liveTrackingButton, { backgroundColor: '#911403' }]}
-            onPress={() => {}}>
+            onPress={onViewLiveTracking}
+            disabled={!onViewLiveTracking}
+            activeOpacity={0.8}>
             <ActivityIcon color="#ffffff" size={16} />
             <Text style={styles.liveTrackingButtonText}>
               View Live Tracking
@@ -883,4 +930,4 @@ const styles = StyleSheet.create({
   },
 });
 
-export default DashboardScreen; 
+export default DashboardScreen;

@@ -1,16 +1,20 @@
 import { Platform } from 'react-native';
-import {
-  EXPO_PUBLIC_API_URL,
-  EXPO_PUBLIC_SOCKET_URL,
-  EXPO_PUBLIC_MAPBOX_TOKEN,
-  EXPO_PUBLIC_ENV,
-} from '@env';
+import Constants from 'expo-constants';
+
+const expoExtra = Constants.expoConfig?.extra;
+const EXPO_PUBLIC_API_URL =
+  process.env.EXPO_PUBLIC_API_URL || expoExtra?.apiUrl;
+const EXPO_PUBLIC_SOCKET_URL =
+  process.env.EXPO_PUBLIC_SOCKET_URL || expoExtra?.socketUrl;
+const EXPO_PUBLIC_MAPBOX_TOKEN =
+  process.env.EXPO_PUBLIC_MAPBOX_TOKEN || expoExtra?.mapboxToken;
+const EXPO_PUBLIC_ENV =
+  process.env.EXPO_PUBLIC_ENV || expoExtra?.environment;
 
 // Debug mode to help troubleshoot environment loading
 const DEBUG_ENV = true;
 
-// Environment variables for React Native
-// You can set these in your environment or use a .env file with react-native-dotenv
+// Expo automatically loads EXPO_PUBLIC_* values from the project's .env file.
 if (DEBUG_ENV) {
   console.log('🔧 Environment Variables Debug:', {
     EXPO_PUBLIC_API_URL,

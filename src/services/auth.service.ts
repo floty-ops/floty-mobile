@@ -11,6 +11,22 @@ export interface User {
   role: 'super_admin' | 'admin' | 'manager' | 'driver' | 'viewer';
   clientId?: string | null;
   userId: string;
+  address?: string;
+  country?: string;
+  dob?: string;
+  gender?: string;
+  profileImage?: string;
+  phone?: string;
+  status?: string;
+}
+
+export type ProfileUpdate = Pick<User, 'name'> &
+  Partial<Pick<User, 'email' | 'phone' | 'address' | 'dob' | 'gender'>>;
+
+export interface MobileImageFile {
+  uri: string;
+  name: string;
+  type: string;
 }
 
 export interface LoginCredentials {
@@ -83,6 +99,29 @@ class AuthService {
     } catch (error) {
       throw error;
     }
+  }
+
+  async getProfile(): Promise<User> {
+    const response = await apiService.get<User>('/auth/profile');
+    const profile = {...this.currentUser, ...response.data} as User;
+    await this.setUser(profile);
+    return profile;
+  }
+
+  async updateProfile(update: ProfileUpdate): Promise<User> {
+    const response = await apiService.patch<User>('/auth/profile', update);
+    const profile = {...this.currentUser, ...response.data} as User;
+    await this.setUser(profile);
+    return profile;
+  }
+
+  async uploadProfileImage(image: MobileImageFile): Promise<User> {
+    const form = new FormData();
+    form.append('image', image as any);
+    const response = await apiService.upload<User>('/auth/profile-image', form);
+    const profile = {...this.currentUser, ...response.data} as User;
+    await this.setUser(profile);
+    return profile;
   }
 
   async logout(): Promise<void> {

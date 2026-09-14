@@ -315,14 +315,18 @@ class ApiService {
     console.log('🌐 PUT Request URL:', url);
     console.log('🌐 PUT Request data:', data);
     
-      const response = await fetch(url, {
-        method: 'PUT',
-        headers: this.getAuthHeaders(),
-        body: data ? JSON.stringify(data) : undefined,
-        signal: AbortSignal.timeout(30000), // 30 second timeout
-      });
-
-      return this.handleResponse<T>(response);
+      const {controller, timeoutId} = this.createTimeoutController(30000);
+      try {
+        const response = await fetch(url, {
+          method: 'PUT',
+          headers: this.getAuthHeaders(),
+          body: data ? JSON.stringify(data) : undefined,
+          signal: controller.signal,
+        });
+        return await this.handleResponse<T>(response);
+      } finally {
+        clearTimeout(timeoutId);
+      }
     });
   }
 
@@ -332,14 +336,18 @@ class ApiService {
     console.log('🌐 PATCH Request URL:', url);
     console.log('🌐 PATCH Request data:', data);
     
-      const response = await fetch(url, {
-        method: 'PATCH',
-        headers: this.getAuthHeaders(),
-        body: data ? JSON.stringify(data) : undefined,
-        signal: AbortSignal.timeout(30000), // 30 second timeout
-      });
-
-      return this.handleResponse<T>(response);
+      const {controller, timeoutId} = this.createTimeoutController(30000);
+      try {
+        const response = await fetch(url, {
+          method: 'PATCH',
+          headers: this.getAuthHeaders(),
+          body: data ? JSON.stringify(data) : undefined,
+          signal: controller.signal,
+        });
+        return await this.handleResponse<T>(response);
+      } finally {
+        clearTimeout(timeoutId);
+      }
     });
   }
 
@@ -348,13 +356,37 @@ class ApiService {
     const url = `${this.baseURL}${endpoint}`;
     console.log('🌐 DELETE Request URL:', url);
     
-      const response = await fetch(url, {
-        method: 'DELETE',
-        headers: this.getAuthHeaders(),
-        signal: AbortSignal.timeout(30000), // 30 second timeout
-      });
+      const {controller, timeoutId} = this.createTimeoutController(30000);
+      try {
+        const response = await fetch(url, {
+          method: 'DELETE',
+          headers: this.getAuthHeaders(),
+          signal: controller.signal,
+        });
+        return await this.handleResponse<T>(response);
+      } finally {
+        clearTimeout(timeoutId);
+      }
+    });
+  }
 
-      return this.handleResponse<T>(response);
+  async upload<T>(endpoint: string, formData: FormData): Promise<ApiResponse<T>> {
+    return this.retryRequest(async () => {
+      const url = `${this.baseURL}${endpoint}`;
+      const headers: Record<string, string> = {};
+      if (this.accessToken) headers.Authorization = `Bearer ${this.accessToken}`;
+      const {controller, timeoutId} = this.createTimeoutController(60000);
+      try {
+        const response = await fetch(url, {
+          method: 'POST',
+          headers,
+          body: formData,
+          signal: controller.signal,
+        });
+        return await this.handleResponse<T>(response);
+      } finally {
+        clearTimeout(timeoutId);
+      }
     });
   }
 
@@ -367,13 +399,15 @@ class ApiService {
         timestamp: new Date().toISOString(),
       });
       
+      const {controller, timeoutId} = this.createTimeoutController(10000);
       const response = await fetch(`${this.baseURL}/health`, {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',
         },
-        signal: AbortSignal.timeout(10000), // 10 second timeout
+        signal: controller.signal,
       });
+      clearTimeout(timeoutId);
       
       if (response.ok) {
         console.log('✅ API health check passed', {

@@ -6,10 +6,10 @@ export default {
     slug: "floty-mobile",
     version: "1.0.0",
     orientation: "portrait",
-    icon: "./assets/icon.png",
+    icon: "./android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png",
     userInterfaceStyle: "light",
     splash: {
-      image: "./assets/splash.png",
+      image: "./android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png",
       resizeMode: "contain",
       backgroundColor: "#ffffff"
     },
@@ -22,13 +22,13 @@ export default {
     },
     android: {
       adaptiveIcon: {
-        foregroundImage: "./assets/adaptive-icon.png",
+        foregroundImage: "./android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png",
         backgroundColor: "#FFFFFF"
       },
       package: "com.floty.mobile"
     },
     web: {
-      favicon: "./assets/favicon.png"
+      favicon: "./android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png"
     },
     extra: {
       // Environment variables
@@ -38,7 +38,9 @@ export default {
       environment: process.env.EXPO_PUBLIC_ENV || "development",
     },
     plugins: [
-      // Add any plugins here
+      ["expo-image-picker", {
+        photosPermission: "Allow Floty to access your photos to update your profile picture."
+      }]
     ]
   }
 }; 
