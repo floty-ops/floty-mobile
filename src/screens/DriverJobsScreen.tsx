@@ -58,7 +58,7 @@ const DriverJobsScreen: React.FC<Props> = ({onJobPress}) => {
     <ScrollView style={[styles.container, {backgroundColor: colors.background}]} contentContainerStyle={styles.content}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => load(true)} tintColor={colors.primary} />}>
       <View style={styles.statsRow}>
-        <View style={[styles.stat, {backgroundColor: colors.card, borderColor: colors.border}]}><Text style={[styles.statValue, {color: colors.foreground}]}>{stats?.todayJobs || 0}</Text><Text style={[styles.statLabel, {color: colors.mutedForeground}]}>Today</Text></View>
+        <View style={[styles.stat, {backgroundColor: colors.card, borderColor: colors.border}]}><Text style={[styles.statValue, {color: colors.foreground}]}>{stats?.totalJobs || 0}</Text><Text style={[styles.statLabel, {color: colors.mutedForeground}]}>Total</Text></View>
         <View style={[styles.stat, {backgroundColor: colors.card, borderColor: colors.border}]}><Text style={[styles.statValue, {color: '#2563eb'}]}>{stats?.activeJobs || 0}</Text><Text style={[styles.statLabel, {color: colors.mutedForeground}]}>Active</Text></View>
         <View style={[styles.stat, {backgroundColor: colors.card, borderColor: colors.border}]}><Text style={[styles.statValue, {color: '#16a34a'}]}>{stats?.completedJobs || 0}</Text><Text style={[styles.statLabel, {color: colors.mutedForeground}]}>Completed</Text></View>
       </View>

@@ -9,6 +9,7 @@ import {
   DrawerLayoutAndroid,
   Platform,
   ScrollView,
+  Keyboard,
 } from 'react-native';
 import { useTheme } from '../contexts/ThemeContext';
 import { useAuth } from '../contexts/AuthContext';
@@ -20,16 +21,16 @@ import VehicleDetailScreen from './VehicleDetailScreen';
 import RoutePlaybackScreen from './RoutePlaybackScreen';
 import DriverJobsScreen from './DriverJobsScreen';
 import DriverJobDetailScreen from './DriverJobDetailScreen';
-import DriverAttendanceScreen from './DriverAttendanceScreen';
 import DriverDashboardScreen from './DriverDashboardScreen';
 import ProfileScreen from './ProfileScreen';
 import AdminAttendanceScreen from './AdminAttendanceScreen';
+import DriverIncidentsScreen from './DriverIncidentsScreen';
 import ThemeToggle from '../components/ThemeToggle';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { useNotifications } from '../contexts/NotificationContext';
 
 
-type TabType = 'dashboard' | 'live-tracking' | 'notifications' | 'vehicles' | 'vehicle-detail' | 'route-playback' | 'driver-dashboard' | 'driver-live-tracking' | 'driver-jobs' | 'driver-job-detail' | 'driver-attendance' | 'admin-attendance' | 'profile';
+type TabType = 'dashboard' | 'live-tracking' | 'notifications' | 'vehicles' | 'vehicle-detail' | 'route-playback' | 'driver-dashboard' | 'driver-live-tracking' | 'driver-jobs' | 'driver-job-detail' | 'driver-incidents' | 'admin-attendance' | 'profile';
 
 // Professional Icon Components
 const BarChart3Icon: React.FC<{ color: string; size: number }> = ({ color, size }) => (
@@ -72,6 +73,18 @@ const LogoutIcon: React.FC<{ color: string; size: number }> = ({ color, size }) 
   const [showVehicleFilter, setShowVehicleFilter] = useState(false);
   const [showRoutePlaybackFilter, setShowRoutePlaybackFilter] = useState(false);
   const [permissionRequested, setPermissionRequested] = useState(false);
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
+
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSub = Keyboard.addListener(showEvent, () => setKeyboardVisible(true));
+    const hideSub = Keyboard.addListener(hideEvent, () => setKeyboardVisible(false));
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
 
   // Debug: Log when showRoutePlaybackFilter changes
   console.log('🔍 HomeScreen - showRoutePlaybackFilter:', showRoutePlaybackFilter);
@@ -107,7 +120,7 @@ const LogoutIcon: React.FC<{ color: string; size: number }> = ({ color, size }) 
       case 'live-tracking':
         return <LiveTrackingScreen />;
       case 'driver-dashboard':
-        return <DriverDashboardScreen onViewLiveTracking={() => setActiveTab('driver-live-tracking')} onViewJobs={() => setActiveTab('driver-jobs')} onViewAttendance={() => setActiveTab('driver-attendance')} />;
+        return <DriverDashboardScreen onViewLiveTracking={() => setActiveTab('driver-live-tracking')} onViewJobs={() => setActiveTab('driver-jobs')} />;
       case 'driver-live-tracking':
         return <LiveTrackingScreen assignedOnly />;
       case 'notifications':
@@ -148,8 +161,8 @@ const LogoutIcon: React.FC<{ color: string; size: number }> = ({ color, size }) 
           setDriverJobId(jobId);
           setActiveTab('driver-job-detail');
         }} />;
-      case 'driver-attendance':
-        return <DriverAttendanceScreen />;
+      case 'driver-incidents':
+        return <DriverIncidentsScreen />;
       case 'profile':
         return <ProfileScreen />;
       case 'admin-attendance':
@@ -234,13 +247,13 @@ const LogoutIcon: React.FC<{ color: string; size: number }> = ({ color, size }) 
           isActive={activeTab === 'driver-jobs' || activeTab === 'driver-job-detail'}
         />}
         {isDriver && <DrawerItem
-          title="My Attendance"
-          icon={<Ionicons name="calendar" color={activeTab === 'driver-attendance' ? '#911403' : '#6b7280'} size={20} />}
+          title="Incidents"
+          icon={<Ionicons name="warning" color={activeTab === 'driver-incidents' ? '#911403' : '#6b7280'} size={20} />}
           onPress={() => {
-            setActiveTab('driver-attendance');
+            setActiveTab('driver-incidents');
             drawerRef?.closeDrawer();
           }}
-          isActive={activeTab === 'driver-attendance'}
+          isActive={activeTab === 'driver-incidents'}
         />}
         {!isDriver && <DrawerItem
           title="Dashboard"
@@ -350,7 +363,7 @@ const LogoutIcon: React.FC<{ color: string; size: number }> = ({ color, size }) 
           {activeTab === 'driver-dashboard' && 'Driver Dashboard'}
           {activeTab === 'driver-live-tracking' && 'My Live Tracking'}
           {activeTab === 'driver-job-detail' && 'Job Details'}
-          {activeTab === 'driver-attendance' && 'My Attendance'}
+          {activeTab === 'driver-incidents' && 'Incident Reports'}
           {activeTab === 'profile' && 'My Profile'}
           {activeTab === 'admin-attendance' && 'Vehicle Attendance'}
         </Text>
@@ -365,7 +378,7 @@ const LogoutIcon: React.FC<{ color: string; size: number }> = ({ color, size }) 
           {activeTab === 'driver-dashboard' && 'Your live work overview'}
           {activeTab === 'driver-live-tracking' && 'Your assigned vehicles'}
           {activeTab === 'driver-job-detail' && 'Route, checkpoints and progress'}
-          {activeTab === 'driver-attendance' && 'Your check-in and shift record'}
+          {activeTab === 'driver-incidents' && 'Report and review safety events'}
           {activeTab === 'profile' && 'Manage your account information'}
           {activeTab === 'admin-attendance' && 'Daily attendance and overtime overview'}
         </Text>
@@ -404,7 +417,7 @@ const LogoutIcon: React.FC<{ color: string; size: number }> = ({ color, size }) 
       <View style={styles.content}>{renderTabContent()}</View>
 
       {/* Professional Curved Bottom Tab Bar */}
-      <View style={styles.curvedTabBar}>
+      {!keyboardVisible && <View style={styles.curvedTabBar}>
         {/* Main curved container */}
         <View style={[styles.curvedBackground, { 
           backgroundColor: colors.card,
@@ -490,7 +503,7 @@ const LogoutIcon: React.FC<{ color: string; size: number }> = ({ color, size }) 
           {/* Right side curve */}
           <View style={[styles.rightCurve, { backgroundColor: colors.card }]} />
         </View>
-      </View>
+      </View>}
     </View>
   );
 

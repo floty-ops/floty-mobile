@@ -77,23 +77,6 @@ export interface DriverJobStats {
   activeJobs: number;
 }
 
-export interface DriverAttendance {
-  id: number;
-  vehicleId: number;
-  driverId?: number;
-  date: string;
-  checkInTime?: string;
-  checkOutTime?: string;
-  status: 'present' | 'absent' | 'late' | 'on_leave';
-  geofence?: string;
-  lateBy?: string;
-  duration?: string;
-  regularHours?: string;
-  overtimeHours?: string;
-  vehicle?: DriverVehicle & {plateNumber?: string};
-  shift?: {id: number; name: string; startTime: string; endTime: string};
-}
-
 class DriverService {
   async getAssignedVehicles(clientId?: string | null): Promise<DriverLiveVehicle[]> {
     const response = await apiService.get<DriverLiveVehicle[]>('/vehicles/live-tracking', {
@@ -134,14 +117,6 @@ class DriverService {
   async endJob(jobId: number): Promise<DriverJob> {
     const response = await apiService.post<DriverJob>('/jobs/end-job', {jobId});
     return response.data;
-  }
-
-  async getMyAttendance(date: string, driverId: string | number, clientId?: string | null): Promise<DriverAttendance[]> {
-    const response = await apiService.get<DriverAttendance[]>('/attendance/by-date', {
-      date,
-      ...(clientId ? {clientId} : {}),
-    });
-    return response.data.filter(record => String(record.driverId) === String(driverId));
   }
 }
 

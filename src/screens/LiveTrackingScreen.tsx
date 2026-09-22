@@ -123,7 +123,9 @@ const LiveTrackingScreen: React.FC<LiveTrackingScreenProps> = ({assignedOnly = f
   const { colors } = useTheme();
   const { user } = useAuth();
   const mapRef = useRef<Mapbox.MapView>(null);
-  
+  const hasAutoFittedRef = useRef(false);
+  const defaultViewRef = useRef<{ center: [number, number]; zoom: number } | null>(null);
+
   const [vehicles, setVehicles] = useState<VehicleLiveData[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -195,8 +197,6 @@ const LiveTrackingScreen: React.FC<LiveTrackingScreenProps> = ({assignedOnly = f
           const { latitude, longitude } = position.coords;
           const actualLocation: [number, number] = [longitude, latitude];
           setUserLocation(actualLocation);
-          setCenterCoordinate(actualLocation);
-          setCurrentZoom(12);
           setIsGettingLocation(false);
           console.log('✅ User location obtained:', actualLocation);
         },
@@ -212,16 +212,12 @@ const LiveTrackingScreen: React.FC<LiveTrackingScreenProps> = ({assignedOnly = f
                   position.coords.latitude,
                 ];
                 setUserLocation(fallbackLocation);
-                setCenterCoordinate(fallbackLocation);
-                setCurrentZoom(12);
                 setIsGettingLocation(false);
                 console.log('✅ Network location obtained:', fallbackLocation);
               },
               (fallbackError) => {
                 console.warn('📍 Device location unavailable; using default map center', fallbackError.code);
                 setUserLocation(defaultLocation);
-                setCenterCoordinate(defaultLocation);
-                setCurrentZoom(10);
                 setIsGettingLocation(false);
               },
               {
@@ -236,8 +232,6 @@ const LiveTrackingScreen: React.FC<LiveTrackingScreenProps> = ({assignedOnly = f
           console.warn('📍 Unable to get current position:', error.code);
           setIsGettingLocation(false);
           setUserLocation(defaultLocation);
-          setCenterCoordinate(defaultLocation);
-          setCurrentZoom(10);
 
           if (error.code === 1) {
             Alert.alert('Location Permission Required', 'Please enable location access in your device settings.');
@@ -255,8 +249,6 @@ const LiveTrackingScreen: React.FC<LiveTrackingScreenProps> = ({assignedOnly = f
       // Fallback to default location
       const defaultLocation: [number, number] = [69.3451, 30.3753]; // Pakistan
       setUserLocation(defaultLocation);
-      setCenterCoordinate(defaultLocation);
-      setCurrentZoom(10);
     }
   };
 
@@ -308,6 +300,11 @@ const LiveTrackingScreen: React.FC<LiveTrackingScreenProps> = ({assignedOnly = f
         
         setVehicles(transformedVehicles);
         setLastUpdated(new Date().toLocaleTimeString());
+
+        if (!hasAutoFittedRef.current) {
+          fitAllVehicles(transformedVehicles);
+          hasAutoFittedRef.current = true;
+        }
       } catch (err: any) {
         console.error('Error fetching live tracking data:', err);
         setError(err.message || 'Failed to fetch live tracking data');
@@ -490,6 +487,50 @@ const LiveTrackingScreen: React.FC<LiveTrackingScreenProps> = ({assignedOnly = f
       default:
         return 'Unknown';
     }
+  };
+
+  // Compute a center + zoom level that fits every vehicle with a valid location
+  const fitAllVehicles = (vehicleList: VehicleLiveData[]) => {
+    const coords = vehicleList
+      .map(v => v.location?.coordinates)
+      .filter((c): c is [number, number] => Array.isArray(c) && c.length === 2 && !(c[0] === 0 && c[1] === 0));
+
+    if (coords.length === 0) return;
+
+    let minLng = coords[0][0], maxLng = coords[0][0];
+    let minLat = coords[0][1], maxLat = coords[0][1];
+    coords.forEach(([lng, lat]) => {
+      minLng = Math.min(minLng, lng);
+      maxLng = Math.max(maxLng, lng);
+      minLat = Math.min(minLat, lat);
+      maxLat = Math.max(maxLat, lat);
+    });
+
+    const center: [number, number] = [(minLng + maxLng) / 2, (minLat + maxLat) / 2];
+    const maxDiff = Math.max(maxLng - minLng, maxLat - minLat);
+
+    let zoom = 8;
+    if (maxDiff > 16) zoom = 3;
+    else if (maxDiff > 8) zoom = 4.5;
+    else if (maxDiff > 4) zoom = 5.5;
+    else if (maxDiff > 2) zoom = 6.5;
+    else if (maxDiff > 1) zoom = 7.5;
+    // Never zoom in tighter than an "overview" level for the default all-vehicles view,
+    // even if every vehicle happens to be clustered close together.
+
+    defaultViewRef.current = { center, zoom };
+    setCenterCoordinate(center);
+    setCurrentZoom(zoom);
+  };
+
+  // Restore the zoomed-out, all-vehicles view (used when a search is cleared)
+  const resetToAllVehiclesView = () => {
+    if (defaultViewRef.current) {
+      setCenterCoordinate(defaultViewRef.current.center);
+      setCurrentZoom(defaultViewRef.current.zoom);
+    }
+    setSearchedVehicle(null);
+    setSelectedVehicle(null);
   };
 
   // Handle map region change to track current center
@@ -760,14 +801,20 @@ const LiveTrackingScreen: React.FC<LiveTrackingScreenProps> = ({assignedOnly = f
               placeholder="Search vehicles by license plate..."
               placeholderTextColor={colors.mutedForeground}
               value={searchQuery}
-              onChangeText={setSearchQuery}
+              onChangeText={(text) => {
+                setSearchQuery(text);
+                if (!text.trim()) resetToAllVehiclesView();
+              }}
               onSubmitEditing={searchAndZoomToVehicle}
               returnKeyType="search"
             />
             {searchQuery ? (
-              <TouchableOpacity 
+              <TouchableOpacity
                 style={styles.clearButtonContainer}
-                onPress={() => setSearchQuery('')}>
+                onPress={() => {
+                  setSearchQuery('');
+                  resetToAllVehiclesView();
+                }}>
                 <Text style={[styles.clearButton, { color: colors.mutedForeground }]}>✕</Text>
               </TouchableOpacity>
             ) : null}
