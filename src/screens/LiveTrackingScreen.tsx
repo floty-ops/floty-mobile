@@ -18,6 +18,7 @@ import Mapbox from '@rnmapbox/maps';
 import { useTheme } from '../contexts/ThemeContext';
 import { useAuth } from '../contexts/AuthContext';
 import { apiService } from '../services/api.service';
+import employeeService from '../services/employee.service';
 import { initializeMapbox, mapboxConfig } from '../config/mapbox';
 import { useLiveTracking } from '../hooks/useLiveTracking';
 import socketService, { LiveTrackingData } from '../services/socket.service';
@@ -129,6 +130,13 @@ const LiveTrackingScreen: React.FC<LiveTrackingScreenProps> = ({assignedOnly = f
   const [vehicles, setVehicles] = useState<VehicleLiveData[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [retryKey, setRetryKey] = useState(0);
+  // Employees are only authorized to call /vehicles/live-tracking (which returns the
+  // whole fleet) and /employees/my-vehicle - so we resolve their one assigned vehicle
+  // here and scope the fleet-wide response down to just that vehicle client-side.
+  const isEmployee = user?.role === 'employee';
+  const [employeeVehicleId, setEmployeeVehicleId] = useState<number | null>(null);
+  const [employeeVehicleResolved, setEmployeeVehicleResolved] = useState(!isEmployee);
   const [selectedVehicle, setSelectedVehicle] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [lastUpdated, setLastUpdated] = useState('');
@@ -264,6 +272,30 @@ const LiveTrackingScreen: React.FC<LiveTrackingScreenProps> = ({assignedOnly = f
     }
   }, []);
 
+  // Resolve the employee's own assigned vehicle once, before fetching the fleet-wide
+  // live-tracking feed, so the first fetch can be scoped down immediately.
+  useEffect(() => {
+    if (!isEmployee) {
+      setEmployeeVehicleResolved(true);
+      return;
+    }
+    let cancelled = false;
+    employeeService
+      .getMyVehicle()
+      .then(res => {
+        if (!cancelled) setEmployeeVehicleId(res?.vehicle?.id ?? null);
+      })
+      .catch(() => {
+        if (!cancelled) setEmployeeVehicleId(null);
+      })
+      .finally(() => {
+        if (!cancelled) setEmployeeVehicleResolved(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isEmployee]);
+
   // Fetch live tracking data
   useEffect(() => {
     const fetchLiveTrackingData = async () => {
@@ -276,9 +308,9 @@ const LiveTrackingScreen: React.FC<LiveTrackingScreenProps> = ({assignedOnly = f
         const clientId = Number(user?.clientId) || 3;
         const response = await apiService.get('/vehicles/live-tracking', { clientId });
         const liveTrackingData = response.data as any[];
-        
+
         console.log('Live tracking data received:', liveTrackingData);
-        
+
         const transformedVehicles: VehicleLiveData[] = liveTrackingData.map((vehicle: any) => ({
           id: vehicle.id,
           licensePlate: vehicle.licensePlate,
@@ -297,12 +329,16 @@ const LiveTrackingScreen: React.FC<LiveTrackingScreenProps> = ({assignedOnly = f
           coolantTemperature: vehicle.coolantTemperature,
           driver: vehicle.driver,
         }));
-        
-        setVehicles(transformedVehicles);
+
+        const scopedVehicles = isEmployee
+          ? transformedVehicles.filter(v => String(v.id) === String(employeeVehicleId))
+          : transformedVehicles;
+
+        setVehicles(scopedVehicles);
         setLastUpdated(new Date().toLocaleTimeString());
 
         if (!hasAutoFittedRef.current) {
-          fitAllVehicles(transformedVehicles);
+          fitAllVehicles(scopedVehicles);
           hasAutoFittedRef.current = true;
         }
       } catch (err: any) {
@@ -313,10 +349,10 @@ const LiveTrackingScreen: React.FC<LiveTrackingScreenProps> = ({assignedOnly = f
       }
     };
 
-    if (user) {
+    if (user && employeeVehicleResolved) {
       fetchLiveTrackingData();
     }
-  }, [user]);
+  }, [user, employeeVehicleResolved, employeeVehicleId, isEmployee, retryKey]);
 
   // Socket integration for real-time updates
   useEffect(() => {
@@ -442,19 +478,23 @@ const LiveTrackingScreen: React.FC<LiveTrackingScreenProps> = ({assignedOnly = f
               driver: vehicle.driver,
             }));
             
-            setVehicles(transformedVehicles);
+            const scopedVehicles = isEmployee
+              ? transformedVehicles.filter(v => String(v.id) === String(employeeVehicleId))
+              : transformedVehicles;
+
+            setVehicles(scopedVehicles);
             setLastUpdated(new Date().toLocaleTimeString());
           } catch (err) {
             console.error('Error refreshing live tracking data:', err);
           }
         };
-        
+
         fetchData();
       }
     }, 60000); // Poll every 60 seconds only if socket is disconnected
 
     return () => clearInterval(interval);
-  }, [user, socketConnected]);
+  }, [user, socketConnected, isEmployee, employeeVehicleId]);
 
   // Filter vehicles based on search query
   const filteredVehicles = vehicles.filter((vehicle) => {
@@ -989,8 +1029,8 @@ const LiveTrackingScreen: React.FC<LiveTrackingScreenProps> = ({assignedOnly = f
               <TouchableOpacity
                 style={[styles.mapRetryButton, { backgroundColor: '#911403' }]}
                 onPress={() => {
-                  setLoading(true);
                   setError(null);
+                  setRetryKey(key => key + 1);
                 }}>
                 <Text style={[styles.mapRetryButtonText, { color: '#ffffff' }]}>
                   Retry
@@ -1006,10 +1046,14 @@ const LiveTrackingScreen: React.FC<LiveTrackingScreenProps> = ({assignedOnly = f
             <View style={styles.mapEmptyContent}>
               <CarIcon color="#6b7280" size={48} />
               <Text style={[styles.mapEmptyText, { color: colors.foreground }]}>
-                No vehicles found
+                {isEmployee && !searchQuery ? 'No vehicle assigned' : 'No vehicles found'}
               </Text>
               <Text style={[styles.mapEmptySubtext, { color: colors.mutedForeground }]}>
-                {searchQuery ? 'Try a different search term' : 'Check your connection or try again later'}
+                {searchQuery
+                  ? 'Try a different search term'
+                  : isEmployee
+                    ? 'Your administrator has not assigned a vehicle to you yet.'
+                    : 'Check your connection or try again later'}
               </Text>
             </View>
           </View>

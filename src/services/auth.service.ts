@@ -8,7 +8,7 @@ export interface User {
   id: string;
   email: string;
   name: string;
-  role: 'super_admin' | 'admin' | 'manager' | 'driver' | 'viewer';
+  role: 'super_admin' | 'admin' | 'manager' | 'driver' | 'viewer' | 'employee';
   clientId?: string | null;
   userId: string;
   address?: string;
@@ -102,14 +102,17 @@ class AuthService {
   }
 
   async getProfile(): Promise<User> {
-    const response = await apiService.get<User>('/auth/profile');
+    // /auth/profile is a legacy, unvalidated duplicate of this route (it also
+    // leaks the password hash). /users/profile is the endpoint the web app
+    // uses and the one with proper DTO validation - stay aligned with it.
+    const response = await apiService.get<User>('/users/profile');
     const profile = {...this.currentUser, ...response.data} as User;
     await this.setUser(profile);
     return profile;
   }
 
   async updateProfile(update: ProfileUpdate): Promise<User> {
-    const response = await apiService.patch<User>('/auth/profile', update);
+    const response = await apiService.put<User>('/users/profile', update);
     const profile = {...this.currentUser, ...response.data} as User;
     await this.setUser(profile);
     return profile;
@@ -118,8 +121,9 @@ class AuthService {
   async uploadProfileImage(image: MobileImageFile): Promise<User> {
     const form = new FormData();
     form.append('image', image as any);
-    const response = await apiService.upload<User>('/auth/profile-image', form);
-    const profile = {...this.currentUser, ...response.data} as User;
+    // Returns { success, url, message } rather than a full user - not a User shape.
+    const response = await apiService.upload<{success: boolean; url: string; message: string}>('/users/profile-image', form);
+    const profile = {...this.currentUser, profileImage: response.data.url} as User;
     await this.setUser(profile);
     return profile;
   }

@@ -10,7 +10,9 @@ import {
   Alert,
   Dimensions,
   Modal,
+  Platform,
 } from 'react-native';
+import DateTimePicker from '@react-native-community/datetimepicker';
 import { useTheme } from '../contexts/ThemeContext';
 import { useAuth } from '../contexts/AuthContext';
 import { 
@@ -58,6 +60,18 @@ export default function VehicleDetailScreen({ vehicleId, onBack, showFilter, onF
     startDate: new Date().toISOString().split('T')[0],
     endDate: new Date().toISOString().split('T')[0],
   });
+  const [datePickerTarget, setDatePickerTarget] = useState<'start' | 'end' | null>(null);
+
+  const handleDateSelected = (event: any, date?: Date) => {
+    const target = datePickerTarget;
+    setDatePickerTarget(null);
+    if (event.type !== 'set' || !date || !target) return;
+    const isoDate = date.toISOString().split('T')[0];
+    setCustomDateRange(prev => ({
+      ...prev,
+      [target === 'start' ? 'startDate' : 'endDate']: isoDate,
+    }));
+  };
 
   const loadAllVehicleData = async () => {
     try {
@@ -516,27 +530,27 @@ export default function VehicleDetailScreen({ vehicleId, onBack, showFilter, onF
 
   const renderDriverTab = () => (
     <View style={styles.tabContent}>
-      {(vehicle?.driver || vehicle?.driverAssigned) ? (
+      {vehicle?.driver ? (
         <>
           <View style={[styles.sectionCard, { backgroundColor: colors.card }]}>
             <View style={styles.sectionHeader}>
               <Ionicons name="person" size={18} color="#911403" />
               <Text style={[styles.sectionTitle, { color: colors.foreground }]}>Driver Profile</Text>
             </View>
-            
+
             <View style={styles.driverProfile}>
               <View style={styles.driverProfileAvatar}>
                 <Ionicons name="person" size={24} color={colors.mutedForeground} />
               </View>
               <View style={styles.driverProfileInfo}>
                 <Text style={[styles.driverProfileName, { color: colors.foreground }]}>
-                  {(vehicle.driver || vehicle.driverAssigned)?.name}
+                  {vehicle.driver.name}
                 </Text>
                 <Text style={[styles.driverProfileEmail, { color: colors.mutedForeground }]}>
-                  {(vehicle.driver || vehicle.driverAssigned)?.email}
+                  {vehicle.driver.email}
                 </Text>
                 <Text style={[styles.driverProfilePhone, { color: colors.mutedForeground }]}>
-                  {(vehicle.driver || vehicle.driverAssigned)?.phone || 'No phone'}
+                  {vehicle.driver.phone || 'No phone'}
                 </Text>
               </View>
               <View style={styles.driverActions}>
@@ -619,7 +633,7 @@ export default function VehicleDetailScreen({ vehicleId, onBack, showFilter, onF
                 style={[styles.vehicleSubtitle, { color: colors.mutedForeground }]}
                 numberOfLines={1}
               >
-                {vehicle.licensePlate} • {vehicle.model || vehicle.makeModel || 'Unknown Model'}
+                {vehicle.licensePlate} • {vehicle.model || 'Unknown Model'}
               </Text>
               <View style={styles.vehicleMeta}>
                 <View style={styles.vehicleMetaItem}>
@@ -760,10 +774,7 @@ export default function VehicleDetailScreen({ vehicleId, onBack, showFilter, onF
                       ]}
                       onPress={() => {
                         handlePeriodChange(period.value as TimePeriod);
-                        if (period.value === 'custom') {
-                          // TODO: Show custom date picker
-                          Alert.alert('Custom Range', 'Custom date picker will be implemented');
-                        } else {
+                        if (period.value !== 'custom') {
                           setShowFilterPanel(false);
                         }
                       }}
@@ -794,10 +805,7 @@ export default function VehicleDetailScreen({ vehicleId, onBack, showFilter, onF
                       <Text style={[styles.dateLabel, { color: colors.mutedForeground }]}>Start Date</Text>
                       <TouchableOpacity
                         style={[styles.dateInput, { backgroundColor: colors.card, borderColor: colors.border }]}
-                        onPress={() => {
-                          // TODO: Implement date picker
-                          Alert.alert('Date Picker', 'Date picker will be implemented');
-                        }}
+                        onPress={() => setDatePickerTarget('start')}
                       >
                         <Text style={[styles.dateInputText, { color: colors.foreground }]}>
                           {customDateRange.startDate}
@@ -809,10 +817,7 @@ export default function VehicleDetailScreen({ vehicleId, onBack, showFilter, onF
                       <Text style={[styles.dateLabel, { color: colors.mutedForeground }]}>End Date</Text>
                       <TouchableOpacity
                         style={[styles.dateInput, { backgroundColor: colors.card, borderColor: colors.border }]}
-                        onPress={() => {
-                          // TODO: Implement date picker
-                          Alert.alert('Date Picker', 'Date picker will be implemented');
-                        }}
+                        onPress={() => setDatePickerTarget('end')}
                       >
                         <Text style={[styles.dateInputText, { color: colors.foreground }]}>
                           {customDateRange.endDate}
@@ -824,6 +829,16 @@ export default function VehicleDetailScreen({ vehicleId, onBack, showFilter, onF
                 </View>
               )}
             </ScrollView>
+
+            {datePickerTarget && (
+              <DateTimePicker
+                value={new Date(datePickerTarget === 'start' ? customDateRange.startDate : customDateRange.endDate)}
+                mode="date"
+                display={Platform.OS === 'ios' ? 'inline' : 'default'}
+                maximumDate={new Date()}
+                onChange={handleDateSelected}
+              />
+            )}
 
             {/* Filter Panel Actions */}
             <View style={[styles.filterPanelActions, { borderTopColor: colors.border }]}>
@@ -1148,40 +1163,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
   },
-
-  // Info Grid Styles
-  infoGrid: {
-    gap: 16,
-  },
-  infoCard: {
-    padding: 16,
-    borderRadius: 12,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
-    borderWidth: 1,
-    borderColor: '#e5e7eb',
-  },
-  infoCardHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 16,
-  },
-  infoCardTitle: {
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  infoCardContent: {
-    gap: 12,
-  },
-  vehicleInfoGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 16,
-  },
   vehicleInfoItem: {
     width: '45%',
   },
@@ -1191,78 +1172,6 @@ const styles = StyleSheet.create({
   },
   vehicleInfoValue: {
     fontSize: 13,
-    fontWeight: '600',
-  },
-
-  // Driver Info Styles
-  driverInfo: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  driverProfile: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    flex: 1,
-  },
-  driverProfileAvatar: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: '#f3f4f6',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  driverProfileInfo: {
-    flex: 1,
-    gap: 2,
-  },
-  driverProfileName: {
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  driverProfileEmail: {
-    fontSize: 12,
-  },
-  driverProfilePhone: {
-    fontSize: 12,
-  },
-  driverActions: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  driverActionButton: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: '#f3f4f6',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  noDriverCard: {
-    alignItems: 'center',
-    paddingVertical: 16,
-    gap: 8,
-  },
-  noDriverTitle: {
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  noDriverSubtext: {
-    fontSize: 12,
-    textAlign: 'center',
-  },
-  assignDriverButton: {
-    backgroundColor: '#911403',
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 8,
-    marginTop: 8,
-  },
-  assignDriverButtonText: {
-    color: 'white',
-    fontSize: 12,
     fontWeight: '600',
   },
 
@@ -1279,12 +1188,6 @@ const styles = StyleSheet.create({
     fontSize: 11,
     marginBottom: 4,
     fontWeight: '500',
-  },
-  quickStatValue: {
-    fontSize: 14,
-    fontWeight: '700',
-    textAlign: 'center',
-    marginBottom: 6,
   },
   progressBar: {
     height: 4,

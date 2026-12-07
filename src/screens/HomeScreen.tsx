@@ -25,12 +25,13 @@ import DriverDashboardScreen from './DriverDashboardScreen';
 import ProfileScreen from './ProfileScreen';
 import AdminAttendanceScreen from './AdminAttendanceScreen';
 import DriverIncidentsScreen from './DriverIncidentsScreen';
+import EmployeeDashboardScreen from './EmployeeDashboardScreen';
 import ThemeToggle from '../components/ThemeToggle';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { useNotifications } from '../contexts/NotificationContext';
 
 
-type TabType = 'dashboard' | 'live-tracking' | 'notifications' | 'vehicles' | 'vehicle-detail' | 'route-playback' | 'driver-dashboard' | 'driver-live-tracking' | 'driver-jobs' | 'driver-job-detail' | 'driver-incidents' | 'admin-attendance' | 'profile';
+type TabType = 'dashboard' | 'live-tracking' | 'notifications' | 'vehicles' | 'vehicle-detail' | 'route-playback' | 'driver-dashboard' | 'driver-live-tracking' | 'driver-jobs' | 'driver-job-detail' | 'driver-incidents' | 'admin-attendance' | 'profile' | 'employee-dashboard' | 'employee-live-tracking';
 
 // Professional Icon Components
 const BarChart3Icon: React.FC<{ color: string; size: number }> = ({ color, size }) => (
@@ -66,7 +67,10 @@ const LogoutIcon: React.FC<{ color: string; size: number }> = ({ color, size }) 
   const { user, logout } = useAuth();
   const { requestPermission } = useNotifications();
   const isDriver = user?.role === 'driver';
-  const [activeTab, setActiveTab] = useState<TabType>(isDriver ? 'driver-dashboard' : 'dashboard');
+  const isEmployee = user?.role === 'employee';
+  const homeTab: TabType = isEmployee ? 'employee-dashboard' : isDriver ? 'driver-dashboard' : 'dashboard';
+  const trackingTab: TabType = isEmployee ? 'employee-live-tracking' : isDriver ? 'driver-live-tracking' : 'live-tracking';
+  const [activeTab, setActiveTab] = useState<TabType>(homeTab);
   const [vehicleDetailId, setVehicleDetailId] = useState<number | null>(null);
   const [driverJobId, setDriverJobId] = useState<number | null>(null);
   const [drawerRef, setDrawerRef] = useState<any>(null);
@@ -167,6 +171,10 @@ const LogoutIcon: React.FC<{ color: string; size: number }> = ({ color, size }) 
         return <ProfileScreen />;
       case 'admin-attendance':
         return <AdminAttendanceScreen />;
+      case 'employee-dashboard':
+        return <EmployeeDashboardScreen onViewLiveTracking={() => setActiveTab('employee-live-tracking')} />;
+      case 'employee-live-tracking':
+        return <LiveTrackingScreen assignedOnly />;
       default:
         return <DashboardScreen onViewLiveTracking={() => setActiveTab('live-tracking')} />;
     }
@@ -255,7 +263,19 @@ const LogoutIcon: React.FC<{ color: string; size: number }> = ({ color, size }) 
           }}
           isActive={activeTab === 'driver-incidents'}
         />}
-        {!isDriver && <DrawerItem
+        {isEmployee && <DrawerItem
+          title="Dashboard"
+          icon={<BarChart3Icon color={activeTab === 'employee-dashboard' ? '#911403' : '#6b7280'} size={20} />}
+          onPress={() => { setActiveTab('employee-dashboard'); drawerRef?.closeDrawer(); }}
+          isActive={activeTab === 'employee-dashboard'}
+        />}
+        {isEmployee && <DrawerItem
+          title="Live Tracking"
+          icon={<MapPinIcon color={activeTab === 'employee-live-tracking' ? '#911403' : '#6b7280'} size={20} />}
+          onPress={() => { setActiveTab('employee-live-tracking'); drawerRef?.closeDrawer(); }}
+          isActive={activeTab === 'employee-live-tracking'}
+        />}
+        {!isDriver && !isEmployee && <DrawerItem
           title="Dashboard"
           icon={<BarChart3Icon color={activeTab === 'dashboard' ? '#911403' : '#6b7280'} size={20} />}
           onPress={() => {
@@ -264,7 +284,7 @@ const LogoutIcon: React.FC<{ color: string; size: number }> = ({ color, size }) 
           }}
           isActive={activeTab === 'dashboard'}
         />}
-        {!isDriver && <DrawerItem
+        {!isDriver && !isEmployee && <DrawerItem
           title="Vehicles"
           icon={<CarIcon color="#6b7280" size={20} />}
           onPress={() => {
@@ -273,7 +293,7 @@ const LogoutIcon: React.FC<{ color: string; size: number }> = ({ color, size }) 
           }}
           isActive={activeTab === 'vehicles'}
         />}
-        {!isDriver && <DrawerItem
+        {!isDriver && !isEmployee && <DrawerItem
           title="Route Playback"
           icon={<MapPinIcon color="#6b7280" size={20} />}
           onPress={() => {
@@ -366,6 +386,8 @@ const LogoutIcon: React.FC<{ color: string; size: number }> = ({ color, size }) 
           {activeTab === 'driver-incidents' && 'Incident Reports'}
           {activeTab === 'profile' && 'My Profile'}
           {activeTab === 'admin-attendance' && 'Vehicle Attendance'}
+          {activeTab === 'employee-dashboard' && 'My Dashboard'}
+          {activeTab === 'employee-live-tracking' && 'My Vehicle'}
         </Text>
         <Text style={styles.headerSubtitle}>
           {activeTab === 'dashboard' && 'Vehicle fleet overview'}
@@ -381,6 +403,8 @@ const LogoutIcon: React.FC<{ color: string; size: number }> = ({ color, size }) 
           {activeTab === 'driver-incidents' && 'Report and review safety events'}
           {activeTab === 'profile' && 'Manage your account information'}
           {activeTab === 'admin-attendance' && 'Daily attendance and overtime overview'}
+          {activeTab === 'employee-dashboard' && 'Your assigned vehicle overview'}
+          {activeTab === 'employee-live-tracking' && 'Live location of your assigned vehicle'}
         </Text>
       </View>
       
@@ -428,25 +452,23 @@ const LogoutIcon: React.FC<{ color: string; size: number }> = ({ color, size }) 
           
           {/* Center content */}
           <View style={styles.centerContent}>
-            {/* Left Tab - driver jobs or live tracking */}
+            {/* Left Tab - driver/employee/admin live tracking */}
             <TouchableOpacity
               style={[
                 styles.sideTabButton,
               ]}
-              onPress={() => setActiveTab(isDriver ? 'driver-live-tracking' : 'live-tracking')}
+              onPress={() => setActiveTab(trackingTab)}
             >
               <View style={[
                 styles.tabIconContainer,
-                (isDriver ? activeTab === 'driver-live-tracking' : activeTab === 'live-tracking') && styles.activeTabIconContainer,
+                activeTab === trackingTab && styles.activeTabIconContainer,
               ]}>
-                {isDriver
-                  ? <MapPinIcon color={activeTab === 'driver-live-tracking' ? '#ffffff' : '#6b7280'} size={20} />
-                  : <MapPinIcon color={activeTab === 'live-tracking' ? '#ffffff' : '#6b7280'} size={20} />}
+                <MapPinIcon color={activeTab === trackingTab ? '#ffffff' : '#6b7280'} size={20} />
               </View>
               <Text style={[
                 styles.sideTabText,
                 { color: colors.mutedForeground },
-                (isDriver ? activeTab === 'driver-live-tracking' : activeTab === 'live-tracking') && styles.activeSideTabText,
+                activeTab === trackingTab && styles.activeSideTabText,
               ]}>
                 Live Tracking
               </Text>
@@ -457,9 +479,9 @@ const LogoutIcon: React.FC<{ color: string; size: number }> = ({ color, size }) 
               <TouchableOpacity
                 style={[
                   styles.centerButton,
-                  (isDriver ? activeTab === 'driver-dashboard' : activeTab === 'dashboard') && styles.activeCenterButton,
+                  activeTab === homeTab && styles.activeCenterButton,
                 ]}
-                onPress={() => setActiveTab(isDriver ? 'driver-dashboard' : 'dashboard')}
+                onPress={() => setActiveTab(homeTab)}
               >
                 <View style={styles.centerButtonInner}>
                   <BarChart3Icon color="#ffffff" size={24} />
@@ -468,7 +490,7 @@ const LogoutIcon: React.FC<{ color: string; size: number }> = ({ color, size }) 
               <Text style={[
                 styles.centerTabText,
                 { color: colors.mutedForeground },
-                (isDriver ? activeTab === 'driver-dashboard' : activeTab === 'dashboard') && styles.activeCenterTabText,
+                activeTab === homeTab && styles.activeCenterTabText,
               ]}>
                 Dashboard
               </Text>
