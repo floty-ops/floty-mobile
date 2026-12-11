@@ -25,11 +25,15 @@ export interface IncidentUpdateEntry {
 }
 
 export interface IncidentAttachment {
-  fileName: string;
+  fileId?: string;
+  fileName?: string;
   originalName: string;
   mimeType: string;
   size: number;
-  dataUrl: string;
+  /** Signed URL (current API). */
+  url?: string | null;
+  /** Inline data URL (older API responses). */
+  dataUrl?: string;
 }
 
 export interface Incident {
@@ -90,6 +94,8 @@ export interface UpdateIncidentDto {
   location?: string;
   vehicleId?: number;
   actionTaken?: string;
+  /** Staff only (incident:resolve). */
+  status?: IncidentStatus;
 }
 
 /** A locally-picked image, shaped for React Native's FormData file upload. */
@@ -134,6 +140,12 @@ class IncidentService {
   /** Drivers may only edit their own report while it is still "open" — enforced server-side. */
   async updateIncident(dto: UpdateIncidentDto): Promise<Incident> {
     const res = await apiService.post<Incident>('/incidents/update', dto);
+    return res.data;
+  }
+
+  /** Staff only (incident:assign). */
+  async assignIncident(id: number, assignedToId: number): Promise<Incident> {
+    const res = await apiService.post<Incident>('/incidents/assign', {id, assignedToId});
     return res.data;
   }
 

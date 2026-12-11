@@ -1,83 +1,80 @@
-import React, { useState, useEffect } from 'react';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  SafeAreaView,
-  StatusBar,
-  DrawerLayoutAndroid,
-  Platform,
-  ScrollView,
+  Animated,
+  BackHandler,
+  Dimensions,
+  Easing,
   Keyboard,
+  Platform,
+  Pressable,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
 } from 'react-native';
-import { useTheme } from '../contexts/ThemeContext';
-import { useAuth } from '../contexts/AuthContext';
-import DashboardScreen from './DashboardScreen';
-import LiveTrackingScreen from './LiveTrackingScreen';
-import NotificationsScreen from './NotificationsScreen';
-import VehiclesScreen from './VehiclesScreen';
-import VehicleDetailScreen from './VehicleDetailScreen';
-import RoutePlaybackScreen from './RoutePlaybackScreen';
-import DriverJobsScreen from './DriverJobsScreen';
-import DriverJobDetailScreen from './DriverJobDetailScreen';
-import DriverDashboardScreen from './DriverDashboardScreen';
-import ProfileScreen from './ProfileScreen';
-import AdminAttendanceScreen from './AdminAttendanceScreen';
-import DriverIncidentsScreen from './DriverIncidentsScreen';
-import EmployeeDashboardScreen from './EmployeeDashboardScreen';
-import ThemeToggle from '../components/ThemeToggle';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import Ionicons from 'react-native-vector-icons/Ionicons';
-import { useNotifications } from '../contexts/NotificationContext';
+import {useAuth} from '../contexts/AuthContext';
+import {useNotifications} from '../contexts/NotificationContext';
+import {usePermissions} from '../contexts/AccessContext';
+import {useClient} from '../contexts/ClientContext';
+import ThemeToggle from '../components/ThemeToggle';
+import FlotyWordmark from '../components/FlotyWordmark';
+import {Avatar, Banner, EmptyState, confirm, useUi} from '../components/ui';
+import {HeaderButton} from '../navigation/HeaderButton';
+import {
+  HeaderProvider,
+  NavigationProvider,
+  Route,
+  RouteKeyProvider,
+  useHeaderActions,
+  useNavigation,
+} from '../navigation/NavigationContext';
+import {ROUTES} from '../navigation/routes';
+import type {RouteName} from '../navigation/types';
+import {HOME_ROUTE, TRACKING_ROUTE, MenuItem, audienceFor, buildMenu, canOpenRoute} from '../navigation/menu';
+import {standardRoleLabel} from '../access/standard-roles';
 
+const DRAWER_WIDTH = Math.min(304, Dimensions.get('window').width * 0.84);
+/** Height of the bottom tab bar above the system navigation area. */
+const TAB_BAR_HEIGHT = 62;
 
-type TabType = 'dashboard' | 'live-tracking' | 'notifications' | 'vehicles' | 'vehicle-detail' | 'route-playback' | 'driver-dashboard' | 'driver-live-tracking' | 'driver-jobs' | 'driver-job-detail' | 'driver-incidents' | 'admin-attendance' | 'profile' | 'employee-dashboard' | 'employee-live-tracking';
+/** Signed-in app: header, navigation drawer, screen stack and bottom tab bar. */
+const HomeScreen: React.FC = () => {
+  const {user} = useAuth();
+  const audience = audienceFor(user);
+  return (
+    <NavigationProvider homeRoute={HOME_ROUTE[audience]}>
+      <HeaderProvider>
+        <Shell />
+      </HeaderProvider>
+    </NavigationProvider>
+  );
+};
 
-// Professional Icon Components
-const BarChart3Icon: React.FC<{ color: string; size: number }> = ({ color, size }) => (
-  <Ionicons name="bar-chart" size={size} color={color} />
-);
+function Shell() {
+  const ui = useUi();
+  const insets = useSafeAreaInsets();
+  const {user, logout} = useAuth();
+  const {access, allows} = usePermissions();
+  const {client, isFeatureEnabled, error: clientError, refreshClient} = useClient();
+  const {requestPermission} = useNotifications();
+  const nav = useNavigation();
+  const header = useHeaderActions();
+  const audience = audienceFor(user);
+  const homeRoute = HOME_ROUTE[audience];
+  const trackingRoute = TRACKING_ROUTE[audience];
 
-const MapPinIcon: React.FC<{ color: string; size: number }> = ({ color, size }) => (
-  <Ionicons name="location" size={size} color={color} />
-);
-
-const BellIcon: React.FC<{ color: string; size: number }> = ({ color, size }) => (
-  <Ionicons name="notifications" size={size} color={color} />
-);
-
-const CarIcon: React.FC<{ color: string; size: number }> = ({ color, size }) => (
-  <Ionicons name="car" size={size} color={color} />
-);
-
-const MenuIcon: React.FC<{ color: string; size: number }> = ({ color, size }) => (
-  <Ionicons name="menu" size={size} color={color} />
-);
-
-const UserIcon: React.FC<{ color: string; size: number }> = ({ color, size }) => (
-  <Ionicons name="person" size={size} color={color} />
-);
-
-const LogoutIcon: React.FC<{ color: string; size: number }> = ({ color, size }) => (
-  <Ionicons name="log-out" size={size} color={color} />
-);
-
-  const HomeScreen: React.FC = () => {
-  const { colors } = useTheme();
-  const { user, logout } = useAuth();
-  const { requestPermission } = useNotifications();
-  const isDriver = user?.role === 'driver';
-  const isEmployee = user?.role === 'employee';
-  const homeTab: TabType = isEmployee ? 'employee-dashboard' : isDriver ? 'driver-dashboard' : 'dashboard';
-  const trackingTab: TabType = isEmployee ? 'employee-live-tracking' : isDriver ? 'driver-live-tracking' : 'live-tracking';
-  const [activeTab, setActiveTab] = useState<TabType>(homeTab);
-  const [vehicleDetailId, setVehicleDetailId] = useState<number | null>(null);
-  const [driverJobId, setDriverJobId] = useState<number | null>(null);
-  const [drawerRef, setDrawerRef] = useState<any>(null);
-  const [showVehicleFilter, setShowVehicleFilter] = useState(false);
-  const [showRoutePlaybackFilter, setShowRoutePlaybackFilter] = useState(false);
-  const [permissionRequested, setPermissionRequested] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [keyboardVisible, setKeyboardVisible] = useState(false);
+
+  const gate = useMemo(
+    () => ({allows, isFeatureEnabled, clientLoaded: !!client}),
+    [allows, client, isFeatureEnabled],
+  );
+  const menu = useMemo(() => buildMenu(audience, gate), [audience, gate]);
 
   useEffect(() => {
     const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
@@ -90,765 +87,337 @@ const LogoutIcon: React.FC<{ color: string; size: number }> = ({ color, size }) 
     };
   }, []);
 
-  // Debug: Log when showRoutePlaybackFilter changes
-  console.log('🔍 HomeScreen - showRoutePlaybackFilter:', showRoutePlaybackFilter);
-
-  // Automatic notification permission request when user lands on home page
+  // Ask for notification permission shortly after landing (existing behaviour).
   useEffect(() => {
-    const requestNotificationPermission = async () => {
-      if (!permissionRequested) {
-        console.log('🔔 HomeScreen - Automatically requesting notification permission...');
-        try {
-          await requestPermission();
-          setPermissionRequested(true);
-          console.log('🔔 HomeScreen - Notification permission request completed');
-        } catch (error) {
-          console.log('🔔 HomeScreen - Notification permission request failed:', error);
-          setPermissionRequested(true); // Don't retry if failed
-        }
-      }
-    };
-
-    // Request permission after a short delay to ensure app is fully loaded
     const timer = setTimeout(() => {
-      requestNotificationPermission();
+      requestPermission().catch(() => undefined);
     }, 1000);
-
     return () => clearTimeout(timer);
-  }, [permissionRequested, requestPermission]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-  const renderTabContent = () => {
-    switch (activeTab) {
-      case 'dashboard':
-        return <DashboardScreen onViewLiveTracking={() => setActiveTab('live-tracking')} />;
-      case 'live-tracking':
-        return <LiveTrackingScreen />;
-      case 'driver-dashboard':
-        return <DriverDashboardScreen onViewLiveTracking={() => setActiveTab('driver-live-tracking')} onViewJobs={() => setActiveTab('driver-jobs')} />;
-      case 'driver-live-tracking':
-        return <LiveTrackingScreen assignedOnly />;
-      case 'notifications':
-        return <NotificationsScreen />;
-      case 'vehicles':
-        return <VehiclesScreen onVehiclePress={(vehicleId) => {
-          setVehicleDetailId(vehicleId);
-          setActiveTab('vehicle-detail');
-        }} />;
-      case 'vehicle-detail':
-        return vehicleDetailId ? (
-          <VehicleDetailScreen 
-            vehicleId={vehicleDetailId} 
-            onBack={() => {
-              setActiveTab('vehicles');
-              setVehicleDetailId(null);
-            }}
-            showFilter={showVehicleFilter}
-            onFilterClose={() => setShowVehicleFilter(false)}
-          />
-        ) : <VehiclesScreen />;
-      case 'route-playback':
-        return <RoutePlaybackScreen 
-          onBack={() => setActiveTab('dashboard')} 
-          showFilter={showRoutePlaybackFilter}
-          onFilterClose={() => setShowRoutePlaybackFilter(false)}
-        />;
-      case 'driver-jobs':
-        return <DriverJobsScreen onJobPress={(jobId) => {
-          setDriverJobId(jobId);
-          setActiveTab('driver-job-detail');
-        }} />;
-      case 'driver-job-detail':
-        return driverJobId ? <DriverJobDetailScreen jobId={driverJobId} onBack={() => {
-          setDriverJobId(null);
-          setActiveTab('driver-jobs');
-        }} /> : <DriverJobsScreen onJobPress={(jobId) => {
-          setDriverJobId(jobId);
-          setActiveTab('driver-job-detail');
-        }} />;
-      case 'driver-incidents':
-        return <DriverIncidentsScreen />;
-      case 'profile':
-        return <ProfileScreen />;
-      case 'admin-attendance':
-        return <AdminAttendanceScreen />;
-      case 'employee-dashboard':
-        return <EmployeeDashboardScreen onViewLiveTracking={() => setActiveTab('employee-live-tracking')} />;
-      case 'employee-live-tracking':
-        return <LiveTrackingScreen assignedOnly />;
-      default:
-        return <DashboardScreen onViewLiveTracking={() => setActiveTab('live-tracking')} />;
-    }
+  const current = nav.current;
+  const definition = ROUTES[current.name];
+  const rightAction = header.rightFor(current.key);
+
+  const openTopLevel = (route: RouteName) => {
+    setDrawerOpen(false);
+    if (nav.stack.length === 1 && current.name === route) return;
+    // Menu and tab destinations are all parameterless top-level screens.
+    (nav.reset as (name: RouteName) => void)(route);
   };
 
+  const handleLogout = async () => {
+    setDrawerOpen(false);
+    const ok = await confirm({title: 'Sign out?', message: 'You will need to sign in again to use Floty.', confirmLabel: 'Sign out', destructive: true});
+    if (ok) logout().catch(() => undefined);
+  };
 
+  const roleLabel = access?.source === 'custom' && access.roleName ? access.roleName : standardRoleLabel(user?.role || '');
+  const isActive = (route: RouteName) => nav.stack[0]?.name === route;
 
-  const DrawerItem: React.FC<{
-    title: string;
-    icon: React.ReactNode;
-    onPress: () => void;
-    isActive?: boolean;
-  }> = ({ title, icon, onPress, isActive = false }) => (
-    <TouchableOpacity
-      style={[
-        styles.drawerItem,
-        {
-          backgroundColor: isActive ? colors.primary + '20' : 'transparent',
-        },
-      ]}
-      onPress={onPress}
-      activeOpacity={0.7}>
-      <View style={styles.drawerItemContent}>
-        <View style={[styles.drawerItemIcon, { backgroundColor: colors.muted }]}>
-          {icon}
-        </View>
-                  <Text
-            style={[
-              styles.drawerItemText,
-              {
-                color: isActive ? colors.primary : colors.foreground,
-                fontWeight: isActive ? '600' : '500',
-              },
-            ]}>
-            {title}
-          </Text>
-      </View>
-    </TouchableOpacity>
-  );
+  const tabs = [
+    {route: trackingRoute, label: 'Live Tracking', icon: 'navigate'},
+    {route: homeRoute, label: 'Dashboard', icon: 'grid'},
+    {route: 'notifications' as RouteName, label: 'Alerts', icon: 'notifications'},
+  ].filter(tab => canOpenRoute(tab.route, allows));
+  const showTabs = !keyboardVisible && tabs.length > 0;
+  const tabBarHeight = TAB_BAR_HEIGHT + insets.bottom;
 
-  const renderDrawer = () => (
-    <View style={[styles.drawerContainer, { backgroundColor: colors.background }]}>
-      {/* Drawer Header */}
-      <View style={styles.drawerHeader}>
-        <View style={styles.drawerHeaderContent}>
-          <View style={styles.userAvatar}>
-            <UserIcon color="#ffffff" size={32} />
-          </View>
-          <View style={styles.userInfo}>
-            <Text style={styles.userName}>{user?.name || 'User'}</Text>
-            <Text style={styles.userEmail}>{user?.email || 'user@example.com'}</Text>
-          </View>
-        </View>
-      </View>
+  return (
+    <View style={[styles.root, {backgroundColor: ui.background}]}>
+      <StatusBar barStyle={ui.isDark ? 'light-content' : 'dark-content'} backgroundColor="transparent" translucent />
 
-      {/* Drawer Menu Items */}
-      <ScrollView style={styles.drawerMenu}>
-        {isDriver && <DrawerItem
-          title="Dashboard"
-          icon={<BarChart3Icon color={activeTab === 'driver-dashboard' ? '#911403' : '#6b7280'} size={20} />}
-          onPress={() => { setActiveTab('driver-dashboard'); drawerRef?.closeDrawer(); }}
-          isActive={activeTab === 'driver-dashboard'}
-        />}
-        {isDriver && <DrawerItem
-          title="Live Tracking"
-          icon={<MapPinIcon color={activeTab === 'driver-live-tracking' ? '#911403' : '#6b7280'} size={20} />}
-          onPress={() => { setActiveTab('driver-live-tracking'); drawerRef?.closeDrawer(); }}
-          isActive={activeTab === 'driver-live-tracking'}
-        />}
-        {isDriver && <DrawerItem
-          title="My Jobs"
-          icon={<Ionicons name="briefcase" color={activeTab.startsWith('driver-job') ? '#911403' : '#6b7280'} size={20} />}
-          onPress={() => {
-            setDriverJobId(null);
-            setActiveTab('driver-jobs');
-            drawerRef?.closeDrawer();
-          }}
-          isActive={activeTab === 'driver-jobs' || activeTab === 'driver-job-detail'}
-        />}
-        {isDriver && <DrawerItem
-          title="Incidents"
-          icon={<Ionicons name="warning" color={activeTab === 'driver-incidents' ? '#911403' : '#6b7280'} size={20} />}
-          onPress={() => {
-            setActiveTab('driver-incidents');
-            drawerRef?.closeDrawer();
-          }}
-          isActive={activeTab === 'driver-incidents'}
-        />}
-        {isEmployee && <DrawerItem
-          title="Dashboard"
-          icon={<BarChart3Icon color={activeTab === 'employee-dashboard' ? '#911403' : '#6b7280'} size={20} />}
-          onPress={() => { setActiveTab('employee-dashboard'); drawerRef?.closeDrawer(); }}
-          isActive={activeTab === 'employee-dashboard'}
-        />}
-        {isEmployee && <DrawerItem
-          title="Live Tracking"
-          icon={<MapPinIcon color={activeTab === 'employee-live-tracking' ? '#911403' : '#6b7280'} size={20} />}
-          onPress={() => { setActiveTab('employee-live-tracking'); drawerRef?.closeDrawer(); }}
-          isActive={activeTab === 'employee-live-tracking'}
-        />}
-        {!isDriver && !isEmployee && <DrawerItem
-          title="Dashboard"
-          icon={<BarChart3Icon color={activeTab === 'dashboard' ? '#911403' : '#6b7280'} size={20} />}
-          onPress={() => {
-            setActiveTab('dashboard');
-            drawerRef?.closeDrawer();
-          }}
-          isActive={activeTab === 'dashboard'}
-        />}
-        {!isDriver && !isEmployee && <DrawerItem
-          title="Vehicles"
-          icon={<CarIcon color="#6b7280" size={20} />}
-          onPress={() => {
-            setActiveTab('vehicles');
-            drawerRef?.closeDrawer();
-          }}
-          isActive={activeTab === 'vehicles'}
-        />}
-        {!isDriver && !isEmployee && <DrawerItem
-          title="Route Playback"
-          icon={<MapPinIcon color="#6b7280" size={20} />}
-          onPress={() => {
-            setActiveTab('route-playback');
-            drawerRef?.closeDrawer();
-          }}
-          isActive={activeTab === 'route-playback'}
-        />}
-        {(user?.role === 'admin' || user?.role === 'manager') && <DrawerItem
-          title="Attendance"
-          icon={<Ionicons name="calendar" color={activeTab === 'admin-attendance' ? '#911403' : '#6b7280'} size={20} />}
-          onPress={() => {
-            setActiveTab('admin-attendance');
-            drawerRef?.closeDrawer();
-          }}
-          isActive={activeTab === 'admin-attendance'}
-        />}
-        
-        <View style={[styles.drawerDivider, { backgroundColor: colors.border }]} />
-        
-        <DrawerItem
-          title="Profile"
-          icon={<UserIcon color={activeTab === 'profile' ? '#911403' : '#6b7280'} size={20} />}
-          onPress={() => {
-            setActiveTab('profile');
-            drawerRef?.closeDrawer();
-          }}
-          isActive={activeTab === 'profile'}
-        />
-        <DrawerItem
-          title="Logout"
-          icon={<LogoutIcon color="#ef4444" size={20} />}
-          onPress={() => {
-            drawerRef?.closeDrawer();
-            logout();
-          }}
-        />
-      </ScrollView>
-    </View>
-  );
-
-  const renderHeader = () => (
-    <View style={styles.header}>
-      {activeTab === 'driver-job-detail' ? (
-        <TouchableOpacity
-          style={styles.menuButton}
-          onPress={() => {
-            setDriverJobId(null);
-            setActiveTab('driver-jobs');
-          }}>
-          <Ionicons name="arrow-back" size={24} color="#ffffff" />
-        </TouchableOpacity>
-      ) : activeTab === 'vehicle-detail' ? (
-        <TouchableOpacity
-          style={styles.menuButton}
-          onPress={() => {
-            setActiveTab('vehicles');
-            setVehicleDetailId(null);
-          }}>
-          <Ionicons name="arrow-back" size={24} color="#ffffff" />
-        </TouchableOpacity>
-      ) : activeTab === 'route-playback' ? (
-        <TouchableOpacity
-          style={styles.menuButton}
-          onPress={() => {
-            setActiveTab('dashboard');
-          }}>
-          <Ionicons name="arrow-back" size={24} color="#ffffff" />
-        </TouchableOpacity>
-      ) : (
-      <TouchableOpacity
-        style={styles.menuButton}
-        onPress={() => drawerRef?.openDrawer()}>
-        <MenuIcon color="#ffffff" size={24} />
-      </TouchableOpacity>
-      )}
-      
-      <View style={styles.headerContent}>
-        <Text style={styles.headerTitle}>
-          {activeTab === 'dashboard' && 'Dashboard'}
-          {activeTab === 'live-tracking' && 'Live Tracking'}
-          {activeTab === 'notifications' && 'Notifications'}
-          {activeTab === 'vehicles' && 'Vehicles'}
-          {activeTab === 'vehicle-detail' && 'Vehicle Details'}
-          {activeTab === 'route-playback' && 'Route Playback'}
-          {activeTab === 'driver-jobs' && 'My Jobs'}
-          {activeTab === 'driver-dashboard' && 'Driver Dashboard'}
-          {activeTab === 'driver-live-tracking' && 'My Live Tracking'}
-          {activeTab === 'driver-job-detail' && 'Job Details'}
-          {activeTab === 'driver-incidents' && 'Incident Reports'}
-          {activeTab === 'profile' && 'My Profile'}
-          {activeTab === 'admin-attendance' && 'Vehicle Attendance'}
-          {activeTab === 'employee-dashboard' && 'My Dashboard'}
-          {activeTab === 'employee-live-tracking' && 'My Vehicle'}
-        </Text>
-        <Text style={styles.headerSubtitle}>
-          {activeTab === 'dashboard' && 'Vehicle fleet overview'}
-          {activeTab === 'live-tracking' && 'Real-time monitoring'}
-          {activeTab === 'notifications' && 'Alerts & updates'}
-          {activeTab === 'vehicles' && 'Manage your fleet'}
-          {activeTab === 'vehicle-detail' && 'Vehicle information & status'}
-          {activeTab === 'route-playback' && 'Historical route analysis'}
-          {activeTab === 'driver-jobs' && 'Your assigned work'}
-          {activeTab === 'driver-dashboard' && 'Your live work overview'}
-          {activeTab === 'driver-live-tracking' && 'Your assigned vehicles'}
-          {activeTab === 'driver-job-detail' && 'Route, checkpoints and progress'}
-          {activeTab === 'driver-incidents' && 'Report and review safety events'}
-          {activeTab === 'profile' && 'Manage your account information'}
-          {activeTab === 'admin-attendance' && 'Daily attendance and overtime overview'}
-          {activeTab === 'employee-dashboard' && 'Your assigned vehicle overview'}
-          {activeTab === 'employee-live-tracking' && 'Live location of your assigned vehicle'}
-        </Text>
-      </View>
-      
-      {activeTab === 'vehicle-detail' ? (
-        <TouchableOpacity
-          style={styles.menuButton}
-          onPress={() => {
-            setShowVehicleFilter(true);
-          }}>
-          <Ionicons name="filter" size={24} color="#ffffff" />
-        </TouchableOpacity>
-      ) : activeTab === 'route-playback' ? (
-        <TouchableOpacity
-          style={styles.menuButton}
-          onPress={() => {
-            console.log('🔍 Route Playback filter button pressed');
-            console.log('🔍 Setting showRoutePlaybackFilter to true');
-            setShowRoutePlaybackFilter(true);
-          }}>
-          <Ionicons name="filter" size={24} color="#ffffff" />
-        </TouchableOpacity>
-      ) : (
-      <ThemeToggle variant="button" size="small" />
-      )}
-    </View>
-  );
-
-  const mainContent = (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
-      {/* Header */}
-      {renderHeader()}
-      
-      {/* Main Content */}
-      <View style={styles.content}>{renderTabContent()}</View>
-
-      {/* Professional Curved Bottom Tab Bar */}
-      {!keyboardVisible && <View style={styles.curvedTabBar}>
-        {/* Main curved container */}
-        <View style={[styles.curvedBackground, { 
-          backgroundColor: colors.card,
-          borderTopColor: colors.border 
-        }]}>
-          {/* Left side curve */}
-          <View style={[styles.leftCurve, { backgroundColor: colors.card }]} />
-          
-          {/* Center content */}
-          <View style={styles.centerContent}>
-            {/* Left Tab - driver/employee/admin live tracking */}
-            <TouchableOpacity
-              style={[
-                styles.sideTabButton,
-              ]}
-              onPress={() => setActiveTab(trackingTab)}
-            >
-              <View style={[
-                styles.tabIconContainer,
-                activeTab === trackingTab && styles.activeTabIconContainer,
-              ]}>
-                <MapPinIcon color={activeTab === trackingTab ? '#ffffff' : '#6b7280'} size={20} />
-              </View>
-              <Text style={[
-                styles.sideTabText,
-                { color: colors.mutedForeground },
-                activeTab === trackingTab && styles.activeSideTabText,
-              ]}>
-                Live Tracking
-              </Text>
-            </TouchableOpacity>
-
-            {/* Center Curved Button - Dashboard */}
-            <View style={styles.centerButtonContainer}>
-              <TouchableOpacity
-                style={[
-                  styles.centerButton,
-                  activeTab === homeTab && styles.activeCenterButton,
-                ]}
-                onPress={() => setActiveTab(homeTab)}
-              >
-                <View style={styles.centerButtonInner}>
-                  <BarChart3Icon color="#ffffff" size={24} />
-                </View>
-              </TouchableOpacity>
-              <Text style={[
-                styles.centerTabText,
-                { color: colors.mutedForeground },
-                activeTab === homeTab && styles.activeCenterTabText,
-              ]}>
-                Dashboard
-              </Text>
-            </View>
-
-            {/* Right Tab - Notifications */}
-            <TouchableOpacity
-              style={[
-                styles.sideTabButton,              
-              ]}
-              onPress={() => setActiveTab('notifications')}
-            >
-              <View style={[
-                styles.tabIconContainer,
-                activeTab === 'notifications' && styles.activeTabIconContainer,
-              ]}>
-                <BellIcon 
-                  color={activeTab === 'notifications' ? '#ffffff' : '#9ca3af'} 
-                  size={20} 
-                />
-              </View>
-              <Text style={[
-                styles.sideTabText,
-                { color: colors.mutedForeground },
-                activeTab === 'notifications' && styles.activeSideTabText,
-              ]}>
-                Notifications
-              </Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* Right side curve */}
-          <View style={[styles.rightCurve, { backgroundColor: colors.card }]} />
-        </View>
-      </View>}
-    </View>
-  );
-
-  if (Platform.OS === 'android') {
-    return (
-      <DrawerLayoutAndroid
-        ref={(ref) => setDrawerRef(ref)}
-        drawerWidth={280}
-        drawerPosition="left"
-        renderNavigationView={renderDrawer}
-        drawerBackgroundColor="#ffffff">
-        <SafeAreaView style={styles.safeArea}>
-          <StatusBar 
-            barStyle="light-content"
-            backgroundColor="#911403"
+      {/* Header (web header: light bar, hairline border, ghost buttons) */}
+      <View style={[styles.header, {paddingTop: insets.top, backgroundColor: ui.background, borderBottomColor: ui.hairline}]}>
+        <View style={styles.headerRow}>
+          <HeaderButton
+            icon={nav.canGoBack ? 'arrow-back' : 'menu'}
+            onPress={nav.canGoBack ? nav.goBack : () => setDrawerOpen(true)}
+            accessibilityLabel={nav.canGoBack ? 'Go back' : 'Open menu'}
           />
-          {mainContent}
-        </SafeAreaView>
-      </DrawerLayoutAndroid>
+          <View style={styles.headerContent}>
+            <Text style={[styles.headerTitle, {color: ui.text}]} numberOfLines={1} accessibilityRole="header">
+              {definition.title}
+            </Text>
+            {!!definition.subtitle && (
+              <Text style={[styles.headerSubtitle, {color: ui.muted}]} numberOfLines={1}>
+                {definition.subtitle}
+              </Text>
+            )}
+          </View>
+          {rightAction ?? <ThemeToggle size="small" />}
+          {!nav.canGoBack && (
+            <Pressable
+              onPress={() => openTopLevel('profile')}
+              hitSlop={6}
+              accessibilityRole="button"
+              accessibilityLabel="Your profile"
+              style={({pressed}) => [styles.avatarButton, pressed && {opacity: 0.7}]}>
+              <Avatar name={user?.name} uri={user?.profileImage} size={32} tone="primary" />
+            </Pressable>
+          )}
+        </View>
+      </View>
+
+      {/* Screen stack: lower entries stay mounted (hidden) so going back restores them. */}
+      <View style={styles.content}>
+        {nav.stack.map((route, index) => (
+          <View key={route.key} style={[styles.screen, {bottom: showTabs ? tabBarHeight : 0}, index !== nav.stack.length - 1 && styles.hidden]}>
+            <RouteKeyProvider value={route.key}>
+              <RouteView route={route} />
+            </RouteKeyProvider>
+          </View>
+        ))}
+      </View>
+
+      {/* Bottom tab bar */}
+      {showTabs && (
+        <View style={[styles.tabBar, {height: tabBarHeight, paddingBottom: insets.bottom, backgroundColor: ui.surface, borderTopColor: ui.hairline}]}>
+          {tabs.map(tab => (
+            <Tab key={tab.route} {...tab} active={isActive(tab.route)} onPress={() => openTopLevel(tab.route)} />
+          ))}
+        </View>
+      )}
+
+      <Drawer
+        open={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        userName={user?.name || 'User'}
+        userEmail={user?.email || ''}
+        profileImage={user?.profileImage}
+        roleLabel={roleLabel}
+        sections={menu}
+        isActive={isActive}
+        onSelect={openTopLevel}
+        onLogout={handleLogout}
+        notice={clientError ? {message: 'Some modules could not be loaded.', onRetry: refreshClient} : undefined}
+      />
+    </View>
+  );
+}
+
+/** Renders a route, or a no-access state when the user's permissions don't cover it. */
+function RouteView({route}: {route: Route}) {
+  const {allows} = usePermissions();
+  const definition = ROUTES[route.name] as {render: (params: unknown) => React.ReactElement};
+  if (!canOpenRoute(route.name, allows)) {
+    return (
+      <EmptyState
+        icon="lock-closed-outline"
+        tone="warning"
+        title="You don't have access"
+        description="Your role doesn't include this part of Floty. Ask an administrator if you need it."
+      />
     );
   }
+  return definition.render(route.params);
+}
 
-  // For iOS, we'll use a simplified version without drawer for now
+function Tab({label, icon, active, onPress}: {label: string; icon: string; active: boolean; onPress: () => void}) {
+  const ui = useUi();
+  const color = active ? ui.primaryInk : ui.muted;
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <StatusBar 
-        barStyle="light-content"
-        backgroundColor="#911403"
-      />
-      {mainContent}
-    </SafeAreaView>
+    <Pressable
+      onPress={onPress}
+      style={styles.tab}
+      accessibilityRole="tab"
+      accessibilityLabel={label}
+      accessibilityState={{selected: active}}
+      android_ripple={{color: `${ui.primary}14`, borderless: true}}>
+      <View style={[styles.tabIndicator, active && {backgroundColor: `${ui.primary}${ui.isDark ? '33' : '14'}`}]}>
+        <Ionicons name={active ? icon : `${icon}-outline`} size={21} color={color} />
+      </View>
+      <Text style={[styles.tabLabel, {color, fontWeight: active ? '700' : '500'}]} numberOfLines={1}>
+        {label}
+      </Text>
+    </Pressable>
   );
-};
+}
+
+interface DrawerProps {
+  open: boolean;
+  onClose: () => void;
+  userName: string;
+  userEmail: string;
+  profileImage?: string;
+  roleLabel: string;
+  sections: {title?: string; items: MenuItem[]}[];
+  isActive: (route: RouteName) => boolean;
+  onSelect: (route: RouteName) => void;
+  onLogout: () => void;
+  notice?: {message: string; onRetry: () => void};
+}
+
+/** Side menu (web sidebar: logo, menu search, sections, account row with sign out). */
+function Drawer({open, onClose, userName, userEmail, profileImage, roleLabel, sections, isActive, onSelect, onLogout, notice}: DrawerProps) {
+  const ui = useUi();
+  const insets = useSafeAreaInsets();
+  const progress = useRef(new Animated.Value(0)).current;
+  const [mounted, setMounted] = useState(open);
+  const [query, setQuery] = useState('');
+
+  useEffect(() => {
+    if (open) setMounted(true);
+    Animated.timing(progress, {toValue: open ? 1 : 0, duration: 240, easing: Easing.out(Easing.cubic), useNativeDriver: true}).start(({finished}) => {
+      if (finished && !open) {
+        setMounted(false);
+        setQuery('');
+      }
+    });
+  }, [open, progress]);
+
+  // Registered after the navigator's handler, so the back button closes the drawer first.
+  useEffect(() => {
+    if (!open) return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      onClose();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [open, onClose]);
+
+  const term = query.trim().toLowerCase();
+  const visibleSections = useMemo(
+    () =>
+      term
+        ? sections.map(section => ({...section, items: section.items.filter(entry => entry.title.toLowerCase().includes(term))})).filter(section => section.items.length > 0)
+        : sections,
+    [sections, term],
+  );
+
+  if (!mounted) return null;
+
+  const translateX = progress.interpolate({inputRange: [0, 1], outputRange: [-DRAWER_WIDTH, 0]});
+
+  const item = (entry: {title: string; icon: string}, onPress: () => void, active = false) => (
+    <Pressable
+      key={entry.title}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityState={{selected: active}}
+      style={({pressed}) => [
+        styles.drawerItem,
+        {backgroundColor: active ? `${ui.primary}${ui.isDark ? '2E' : '14'}` : pressed ? ui.subtle : 'transparent'},
+      ]}>
+      <Ionicons name={active ? entry.icon : `${entry.icon}-outline`} size={19} color={active ? ui.primaryInk : ui.muted} />
+      <Text style={[styles.drawerItemText, {color: active ? ui.primaryInk : ui.text, fontWeight: active ? '700' : '500'}]} numberOfLines={1}>
+        {entry.title}
+      </Text>
+    </Pressable>
+  );
+
+  return (
+    <View style={StyleSheet.absoluteFill} pointerEvents={open ? 'auto' : 'none'}>
+      <Animated.View style={[styles.backdrop, {opacity: progress}]}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close menu" />
+      </Animated.View>
+      <Animated.View
+        style={[
+          styles.drawerContainer,
+          {width: DRAWER_WIDTH, backgroundColor: ui.surface, borderRightColor: ui.hairline, paddingTop: insets.top, transform: [{translateX}]},
+        ]}>
+        <View style={[styles.drawerBrand, {borderBottomColor: ui.hairline}]}>
+          <FlotyWordmark width={124} height={28} />
+          <Pressable onPress={onClose} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close menu" style={({pressed}) => [styles.drawerClose, pressed && {backgroundColor: ui.subtle}]}>
+            <Ionicons name="close" size={20} color={ui.muted} />
+          </Pressable>
+        </View>
+        <View style={styles.drawerSearch}>
+          <View style={[styles.menuSearch, {backgroundColor: ui.subtle, borderColor: ui.hairline}]}>
+            <Ionicons name="search" size={15} color={ui.muted} />
+            <TextInput
+              value={query}
+              onChangeText={setQuery}
+              placeholder="Search menu"
+              placeholderTextColor={ui.muted}
+              style={[styles.menuSearchInput, {color: ui.text}]}
+              autoCorrect={false}
+              autoCapitalize="none"
+              returnKeyType="search"
+              selectionColor={ui.primary}
+              accessibilityLabel="Search menu"
+            />
+            {!!query && (
+              <Pressable onPress={() => setQuery('')} hitSlop={8} accessibilityRole="button" accessibilityLabel="Clear search">
+                <Ionicons name="close-circle" size={16} color={ui.muted} />
+              </Pressable>
+            )}
+          </View>
+        </View>
+        <ScrollView style={styles.drawerMenu} contentContainerStyle={styles.drawerMenuContent} keyboardShouldPersistTaps="handled">
+          {notice && <Banner message={notice.message} tone="warning" actionLabel="Retry" onAction={notice.onRetry} />}
+          {visibleSections.length === 0 && <Text style={[styles.noMatch, {color: ui.muted}]}>Nothing in the menu matches "{query.trim()}".</Text>}
+          {visibleSections.map((section, index) => (
+            <View key={section.title || `section-${index}`}>
+              {!!section.title && <Text style={[styles.sectionLabel, {color: ui.muted}]}>{section.title.toUpperCase()}</Text>}
+              {section.items.map(entry => item(entry, () => onSelect(entry.route), isActive(entry.route)))}
+            </View>
+          ))}
+        </ScrollView>
+        <View style={[styles.account, {borderTopColor: ui.hairline, paddingBottom: Math.max(insets.bottom, 12)}]}>
+          <Pressable
+            onPress={() => onSelect('profile')}
+            accessibilityRole="button"
+            accessibilityLabel="Account settings"
+            style={({pressed}) => [styles.accountUser, (pressed || isActive('profile')) && {backgroundColor: ui.subtle}]}>
+            <Avatar name={userName} uri={profileImage} size={36} tone="primary" />
+            <View style={{flex: 1, minWidth: 0}}>
+              <Text style={[styles.accountName, {color: ui.text}]} numberOfLines={1}>
+                {userName}
+              </Text>
+              <Text style={[styles.accountMeta, {color: ui.muted}]} numberOfLines={1}>
+                {roleLabel || userEmail}
+              </Text>
+            </View>
+          </Pressable>
+          <Pressable
+            onPress={onLogout}
+            hitSlop={6}
+            accessibilityRole="button"
+            accessibilityLabel="Sign out"
+            style={({pressed}) => [styles.signOut, pressed && {backgroundColor: ui.tone('danger').bg}]}>
+            <Ionicons name="log-out-outline" size={20} color={ui.tone('danger').fg} />
+          </Pressable>
+        </View>
+      </Animated.View>
+    </View>
+  );
+}
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: '#911403',
-  },
-  container: {
-    flex: 1,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 16,
-    backgroundColor: '#911403',
-  },
-  menuButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 8,
-    backgroundColor: 'rgba(255, 255, 255, 0.2)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 16,
-  },
-  headerContent: {
-    flex: 1,
-  },
-  headerTitle: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: '#ffffff',
-    marginBottom: 2,
-  },
-  headerSubtitle: {
-    fontSize: 14,
-    color: 'rgba(255, 255, 255, 0.8)',
-  },
-  notificationButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 8,
-    backgroundColor: 'rgba(255, 255, 255, 0.2)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    position: 'relative',
-  },
-  notificationBadge: {
-    position: 'absolute',
-    top: -2,
-    right: -2,
-    backgroundColor: '#ef4444',
-    borderRadius: 10,
-    minWidth: 20,
-    height: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  notificationBadgeText: {
-    color: '#ffffff',
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  content: {
-    flex: 1,
-    paddingBottom: 40,
-  },
-  drawerContainer: {
-    flex: 1,
-  },
-  drawerHeader: {
-    backgroundColor: '#911403',
-    paddingTop: 60,
-    paddingBottom: 24,
-    paddingHorizontal: 20,
-  },
-  drawerHeaderContent: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  userAvatar: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    backgroundColor: 'rgba(255, 255, 255, 0.2)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 16,
-  },
-  userInfo: {
-    flex: 1,
-  },
-  userName: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#ffffff',
-    marginBottom: 4,
-  },
-  userEmail: {
-    fontSize: 14,
-    color: 'rgba(255, 255, 255, 0.8)',
-  },
-  drawerMenu: {
-    flex: 1,
-    paddingTop: 12,
-  },
-  drawerItem: {
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    marginHorizontal: 8,
-    marginBottom: 2,
-    borderRadius: 8,
-  },
-  drawerItemContent: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  drawerItemIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 16,
-  },
-  drawerItemText: {
-    fontSize: 16,
-    flex: 1,
-  },
-  drawerDivider: {
-    height: 1,
-    marginVertical: 16,
-    marginHorizontal: 20,
-  },
-  // Professional Curved Bottom Bar Styles
-  curvedTabBar: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    height: 70,
-  },
-  curvedBackground: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderTopLeftRadius: 25,
-    borderTopRightRadius: 25,
-    shadowColor: '#000',
-    shadowOffset: {
-      width: 0,
-      height: -2,
-    },
-    shadowOpacity: 0.08,
-    shadowRadius: 12,
-    elevation: 8,
-  },
-  leftCurve: {
-    width: 40,
-    height: 40,
-    borderTopLeftRadius: 25,
-    borderTopRightRadius: 0,
-    borderBottomRightRadius: 0,
-    borderBottomLeftRadius: 0,
-    position: 'absolute',
-    left: 0,
-    top: 0,
-  },
-  rightCurve: {
-    width: 40,
-    height: 40,
-    borderTopLeftRadius: 0,
-    borderTopRightRadius: 25,
-    borderBottomRightRadius: 0,
-    borderBottomLeftRadius: 0,
-    position: 'absolute',
-    right: 0,
-    top: 0,
-  },
-  centerContent: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingTop: 12,
-    paddingBottom: 8,
-  },
-  sideTabButton: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 8,
-  },
-  activeSideTabButton: {
-    // backgroundColor: 'rgba(145, 20, 3, 0.08)',
-    // borderRadius: 12,
-    // paddingHorizontal: 12,
-    // paddingVertical: 8,
-    // borderWidth: 1,
-    // borderColor: 'rgba(145, 20, 3, 0.2)',
-  },
-  sideTabText: {
-    fontSize: 10,
-    marginTop: 3,
-    color: '#6b7280',
-    textAlign: 'center',
-    fontWeight: '500',
-  },
-  activeSideTabText: {
-    color: '#911403',
-    fontWeight: '700',
-    fontSize: 11,
-  },
-  centerButtonContainer: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 4,
-  },
-  centerButton: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    backgroundColor: '#911403',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 2,
-    shadowColor: '#000',
-    shadowOffset: {
-      width: 0,
-      height: 2,
-    },
-    shadowOpacity: 0.15,
-    shadowRadius: 4,
-    elevation: 4,
-  },
-  activeCenterButton: {
-    backgroundColor: '#911403',
-    transform: [{ scale: 1.1 }],
-  },
-  centerTabText: {
-    fontSize: 10,
-    color: '#6b7280',
-    textAlign: 'center',
-    fontWeight: '500',
-  },
-  activeCenterTabText: {
-    color: '#911403',
-    fontWeight: '600',
-  },
-  tabIconContainer: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 4,
-  },
-  activeTabIconContainer: {
-    backgroundColor: '#911403',
-    borderRadius: 10,
-    width: 32,
-    height: 32,
-    shadowColor: '#000',
-    shadowOffset: {
-      width: 0,
-      height: 2,
-    },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-  centerButtonInner: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: '#911403',
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOffset: {
-      width: 0,
-      height: 4,
-    },
-    shadowOpacity: 0.2,
-    shadowRadius: 8,
-    elevation: 6,
-    borderWidth: 2,
-    borderColor: '#ffffff',
-  },
+  root: {flex: 1},
+  header: {borderBottomWidth: StyleSheet.hairlineWidth},
+  headerRow: {height: 56, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, gap: 4},
+  headerContent: {flex: 1, marginLeft: 4, marginRight: 4},
+  headerTitle: {fontSize: 17, fontWeight: '700', letterSpacing: -0.2},
+  headerSubtitle: {fontSize: 12, marginTop: 1},
+  avatarButton: {marginLeft: 4, marginRight: 4},
+  content: {flex: 1},
+  screen: {position: 'absolute', top: 0, left: 0, right: 0},
+  hidden: {display: 'none'},
+  tabBar: {position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth},
+  tab: {flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3, paddingTop: 6},
+  tabIndicator: {width: 56, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center'},
+  tabLabel: {fontSize: 11},
+  backdrop: {...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.45)'},
+  drawerContainer: {position: 'absolute', top: 0, bottom: 0, left: 0, borderRightWidth: StyleSheet.hairlineWidth, elevation: 16, shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 16},
+  drawerBrand: {height: 60, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: 18, paddingRight: 10, borderBottomWidth: StyleSheet.hairlineWidth},
+  drawerClose: {width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center'},
+  drawerSearch: {paddingHorizontal: 12, paddingTop: 12, paddingBottom: 4},
+  menuSearch: {flexDirection: 'row', alignItems: 'center', gap: 8, height: 38, borderRadius: 10, borderWidth: 1, paddingHorizontal: 10},
+  menuSearchInput: {flex: 1, fontSize: 14, paddingVertical: 0},
+  drawerMenu: {flex: 1},
+  drawerMenuContent: {paddingHorizontal: 12, paddingTop: 4, paddingBottom: 16},
+  noMatch: {fontSize: 13, textAlign: 'center', paddingVertical: 20, paddingHorizontal: 12},
+  sectionLabel: {fontSize: 11, fontWeight: '700', letterSpacing: 0.6, marginTop: 16, marginBottom: 6, marginHorizontal: 12},
+  drawerItem: {flexDirection: 'row', alignItems: 'center', gap: 12, height: 44, paddingHorizontal: 12, borderRadius: 10, marginBottom: 2},
+  drawerItemText: {flex: 1, fontSize: 15},
+  account: {flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth},
+  accountUser: {flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 6, borderRadius: 12},
+  accountName: {fontSize: 14, fontWeight: '700'},
+  accountMeta: {fontSize: 12, marginTop: 1},
+  signOut: {width: 40, height: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center'},
 });
 
 export default HomeScreen;

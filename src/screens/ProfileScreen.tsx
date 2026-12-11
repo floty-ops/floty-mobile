@@ -1,10 +1,12 @@
 import React, {useCallback, useEffect, useState} from 'react';
-import {ActivityIndicator, Alert, Image, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View} from 'react-native';
+import {ActivityIndicator, Alert, Image, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import * as ImagePicker from 'expo-image-picker';
 import {useAuth} from '../contexts/AuthContext';
 import {useTheme} from '../contexts/ThemeContext';
 import authService from '../services/auth.service';
+import {DateField, TextField} from '../components/ui';
+import {toIsoDate} from '../utils/format';
 
 const ProfileScreen: React.FC = () => {
   const {colors} = useTheme();
@@ -113,7 +115,7 @@ const ProfileScreen: React.FC = () => {
         <Text style={[styles.hint,{color:colors.mutedForeground}]}>Your email is linked to your account and can't be changed here.</Text>
         <Field label="Phone" value={form.phone} onChangeText={(v:string)=>update('phone',v)} icon="call-outline" keyboardType="phone-pad" colors={colors}/>
         <Field label="Address" value={form.address} onChangeText={(v:string)=>update('address',v)} icon="location-outline" colors={colors}/>
-        <Field label="Date of birth" value={form.dob} onChangeText={(v:string)=>update('dob',v)} icon="calendar-outline" placeholder="YYYY-MM-DD" keyboardType="numbers-and-punctuation" colors={colors}/>
+        <DateField label="Date of birth" value={form.dob ? String(form.dob).slice(0, 10) : null} onChange={(v:string)=>update('dob',v)} max={toIsoDate(new Date())} placeholder="Select your date of birth"/>
         <Field label="Gender" value={form.gender} onChangeText={(v:string)=>update('gender',v)} icon="people-outline" placeholder="Optional" colors={colors}/>
       </View>
       <TouchableOpacity disabled={saving} style={[styles.saveButton,saving && styles.disabled]} onPress={save}>
@@ -123,6 +125,7 @@ const ProfileScreen: React.FC = () => {
   </KeyboardAvoidingView>;
 };
 
-const Field=({label,icon,colors,editable,...props}:any)=><View style={styles.field}><Text style={[styles.label,{color:colors.foreground}]}>{label}</Text><View style={[styles.inputWrap,{borderColor:colors.border,backgroundColor:editable===false?colors.muted:colors.background}]}><Ionicons name={icon} size={19} color={colors.mutedForeground}/><TextInput {...props} editable={editable} style={[styles.input,{color:editable===false?colors.mutedForeground:colors.foreground}]} placeholderTextColor={colors.mutedForeground}/></View></View>;
-const styles=StyleSheet.create({container:{flex:1},content:{padding:16,paddingBottom:110},center:{flex:1,alignItems:'center',justifyContent:'center',gap:12},avatarArea:{alignItems:'center',paddingVertical:18},avatar:{width:92,height:92,borderRadius:46},avatarFallback:{width:92,height:92,borderRadius:46,backgroundColor:'#911403',alignItems:'center',justifyContent:'center'},cameraBadge:{position:'absolute',right:-2,bottom:-2,width:30,height:30,borderRadius:15,backgroundColor:'#911403',alignItems:'center',justifyContent:'center',borderWidth:2,borderColor:'#fff'},photoHint:{fontSize:11,marginTop:10},initials:{fontSize:30,fontWeight:'800',color:'#fff'},name:{fontSize:22,fontWeight:'800',marginTop:10},roleBadge:{backgroundColor:'#91140318',paddingHorizontal:10,paddingVertical:5,borderRadius:12,marginTop:6},roleText:{color:'#911403',fontSize:11,fontWeight:'800'},card:{borderWidth:1,borderRadius:15,padding:16},sectionTitle:{fontSize:18,fontWeight:'700',marginBottom:14},field:{marginBottom:15},label:{fontSize:13,fontWeight:'600',marginBottom:7},hint:{fontSize:11,marginTop:-9,marginBottom:15},inputWrap:{height:50,borderWidth:1,borderRadius:10,paddingHorizontal:12,flexDirection:'row',alignItems:'center',gap:9},input:{flex:1,fontSize:15},saveButton:{height:52,borderRadius:11,backgroundColor:'#911403',flexDirection:'row',alignItems:'center',justifyContent:'center',gap:9,marginTop:16},saveText:{color:'#fff',fontSize:16,fontWeight:'700'},disabled:{opacity:.65},error:{flexDirection:'row',gap:8,backgroundColor:'#fef2f2',padding:12,borderRadius:10,marginBottom:12},errorText:{color:'#991b1b',flex:1}});
+/** Profile form field: the shared TextField (label, icon, focus ring, read-only style). */
+const Field=({colors:_colors,editable,...props}:any)=><TextField {...props} editable={editable!==false}/>;
+const styles=StyleSheet.create({container:{flex:1},content:{padding:16,paddingBottom: 32},center:{flex:1,alignItems:'center',justifyContent:'center',gap:12},avatarArea:{alignItems:'center',paddingVertical:18},avatar:{width:92,height:92,borderRadius:46},avatarFallback:{width:92,height:92,borderRadius:46,backgroundColor:'#911403',alignItems:'center',justifyContent:'center'},cameraBadge:{position:'absolute',right:-2,bottom:-2,width:30,height:30,borderRadius:15,backgroundColor:'#911403',alignItems:'center',justifyContent:'center',borderWidth:2,borderColor:'#fff'},photoHint:{fontSize:11,marginTop:10},initials:{fontSize:30,fontWeight:'800',color:'#fff'},name:{fontSize:22,fontWeight:'800',marginTop:10},roleBadge:{backgroundColor:'#91140318',paddingHorizontal:10,paddingVertical:5,borderRadius:12,marginTop:6},roleText:{color:'#911403',fontSize:11,fontWeight:'800'},card:{borderWidth:1,borderRadius:15,padding:16},sectionTitle:{fontSize:18,fontWeight:'700',marginBottom:14},field:{marginBottom:15},label:{fontSize:13,fontWeight:'600',marginBottom:7},hint:{fontSize:11,marginTop:-9,marginBottom:15},inputWrap:{height:50,borderWidth:1,borderRadius:10,paddingHorizontal:12,flexDirection:'row',alignItems:'center',gap:9},input:{flex:1,fontSize:15},saveButton:{height:52,borderRadius:11,backgroundColor:'#911403',flexDirection:'row',alignItems:'center',justifyContent:'center',gap:9,marginTop:16},saveText:{color:'#fff',fontSize:16,fontWeight:'700'},disabled:{opacity:.65},error:{flexDirection:'row',gap:8,backgroundColor:'#fef2f2',padding:12,borderRadius:10,marginBottom:12},errorText:{color:'#991b1b',flex:1}});
 export default ProfileScreen;

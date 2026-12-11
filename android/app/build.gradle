@@ -54,9 +54,34 @@ react {
 }
 
 /**
- * Set this to true to Run Proguard on Release builds to minify the Java bytecode.
+ * R8 code + resource shrinking for release builds. Disable with -PdisableMinify=true if a
+ * release-only crash needs to be ruled out.
  */
-def enableProguardInReleaseBuilds = false
+def enableProguardInReleaseBuilds = !(findProperty('disableMinify') ?: 'false').toBoolean()
+
+/**
+ * Release builds ship ARM code only (every real Android phone); x86/x86_64 exist for emulators.
+ * Building a release APK produces one APK per ABI; an AAB lets Google Play deliver the right one.
+ */
+def isReleaseBuild = gradle.startParameter.taskNames.any { it.toLowerCase().contains('release') }
+def releaseAbis = ['arm64-v8a', 'armeabi-v7a']
+// Per-ABI APK splits only for APK builds: AGP refuses to build an App Bundle while splits are on.
+def isApkReleaseBuild = gradle.startParameter.taskNames.any { def t = it.toLowerCase(); t.contains("assemble") && t.contains("release") } &&
+    !gradle.startParameter.taskNames.any { it.toLowerCase().contains("bundle") }
+
+/**
+ * Release signing comes from android/keystore.properties (git-ignored, never committed):
+ *   storeFile=floty-upload.keystore
+ *   storePassword=...
+ *   keyAlias=...
+ *   keyPassword=...
+ */
+def keystorePropertiesFile = rootProject.file('keystore.properties')
+def keystoreProperties = new Properties()
+if (keystorePropertiesFile.exists()) {
+    keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }
+}
+def hasReleaseKeystore = keystoreProperties['storeFile'] != null
 
 /**
  * The preferred build flavor of JavaScriptCore (JSC)
@@ -74,6 +99,7 @@ def jscFlavor = 'io.github.react-native-community:jsc-android:2026004.+'
 android {
     buildToolsVersion rootProject.ext.buildToolsVersion
     compileSdk rootProject.ext.compileSdkVersion
+    ndkVersion rootProject.ext.ndkVersion
 
     namespace "com.floty"
     defaultConfig {
@@ -90,17 +116,34 @@ android {
             keyAlias 'androiddebugkey'
             keyPassword 'android'
         }
+        if (hasReleaseKeystore) {
+            release {
+                storeFile rootProject.file(keystoreProperties['storeFile'])
+                storePassword keystoreProperties['storePassword']
+                keyAlias keystoreProperties['keyAlias']
+                keyPassword keystoreProperties['keyPassword']
+            }
+        }
+    }
+    splits {
+        abi {
+            enable isApkReleaseBuild
+            reset()
+            include(*releaseAbis)
+            universalApk false
+        }
     }
     buildTypes {
         debug {
             signingConfig signingConfigs.debug
         }
         release {
-            // Caution! In production, you need to generate your own keystore file.
-            // see https://reactnative.dev/docs/signed-apk-android.
-            signingConfig signingConfigs.debug
+            // Falls back to the debug key only so local release builds still install; such a
+            // build cannot be published to Google Play.
+            signingConfig hasReleaseKeystore ? signingConfigs.release : signingConfigs.debug
             minifyEnabled enableProguardInReleaseBuilds
-            proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
+            shrinkResources enableProguardInReleaseBuilds
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
         }
     }
 }
@@ -127,3 +170,19 @@ project.ext.vectoricons = [
 
 apply from: file("../../node_modules/react-native-vector-icons/fonts.gradle")
 
+
+// Give each ABI APK its own versionCode so Play/side-loading always picks the right one
+// (arm64 ranks above armeabi-v7a on devices that support both).
+def abiVersionOffsets = ['armeabi-v7a': 1, 'arm64-v8a': 2]
+android.applicationVariants.all { variant ->
+    variant.outputs.each { output ->
+        def abi = output.getFilter(com.android.build.OutputFile.ABI)
+        if (abi != null) {
+            output.versionCodeOverride = variant.versionCode * 10 + abiVersionOffsets.get(abi, 0)
+        }
+    }
+}
+
+if (gradle.startParameter.taskNames.any { it.toLowerCase().contains('release') } && !rootProject.file('keystore.properties').exists()) {
+    logger.warn("WARNING: android/keystore.properties not found - the release build is signed with the DEBUG key and cannot be uploaded to Google Play.")
+}

@@ -1,118 +1,59 @@
-import React from 'react';
-import {TouchableOpacity, Text, View, StyleSheet} from 'react-native';
-import {useTheme} from '../contexts/ThemeContext';
+import React, {useState} from 'react';
+import {Pressable, StyleSheet} from 'react-native';
 import Ionicons from 'react-native-vector-icons/Ionicons';
+import {useTheme} from '../contexts/ThemeContext';
+import type {ThemeMode} from '../config/theme';
+import {SelectSheet, useUi} from './ui';
 
 interface ThemeToggleProps {
+  /** Kept for existing call sites; the control always opens the light / dark / system choice. */
   variant?: 'button' | 'dropdown';
   size?: 'default' | 'sm' | 'lg' | 'icon' | 'small';
-  className?: string;
 }
 
-export const ThemeToggle: React.FC<ThemeToggleProps> = ({
-  variant = 'button',
-  size = 'icon',
-}) => {
-  const {theme, setTheme, toggleTheme, isDark, isLight, isSystem, mounted} = useTheme();
+const OPTIONS: {value: ThemeMode; label: string; description: string}[] = [
+  {value: 'light', label: 'Light', description: 'Always use the light theme'},
+  {value: 'dark', label: 'Dark', description: 'Always use the dark theme'},
+  {value: 'system', label: 'System', description: "Follow this phone's setting"},
+];
 
-  // Don't render until mounted to prevent hydration issues
-  if (!mounted) {
-    return (
-      <View style={[styles.button, styles.ghost, getSizeStyle(size)]}>
-        <View style={styles.iconPlaceholder} />
-      </View>
-    );
-  }
+const ICON: Record<ThemeMode, string> = {light: 'sunny-outline', dark: 'moon-outline', system: 'phone-portrait-outline'};
 
-  // Simple button toggle (light/dark only)
-  if (variant === 'button') {
-    return (
-      <TouchableOpacity
-        style={[styles.button, styles.ghost, getSizeStyle(size)]}
-        onPress={toggleTheme}
-        activeOpacity={0.7}
-      >
-        {isDark ? (
-          <Ionicons name="sunny" size={getIconSize(size)} color="#ffffff" />
-        ) : (
-          <Ionicons name="moon" size={getIconSize(size)} color="#ffffff" />
-        )}
-      </TouchableOpacity>
-    );
-  }
-
-  // For now, return button variant as dropdown is complex in React Native
+/** Theme picker for the app header (web ThemeToggle dropdown: light, dark or system). */
+export const ThemeToggle: React.FC<ThemeToggleProps> = ({size = 'icon'}) => {
+  const ui = useUi();
+  const {theme, setTheme, mounted} = useTheme();
+  const [open, setOpen] = useState(false);
+  const small = size === 'sm' || size === 'small';
   return (
-    <TouchableOpacity
-      style={[styles.button, styles.ghost, getSizeStyle(size)]}
-      onPress={toggleTheme}
-      activeOpacity={0.7}
-    >
-      {isDark ? (
-        <Ionicons name="moon" size={getIconSize(size)} color="#ffffff" />
-      ) : isLight ? (
-        <Ionicons name="sunny" size={getIconSize(size)} color="#ffffff" />
-      ) : (
-        <Ionicons name="desktop" size={getIconSize(size)} color="#ffffff" />
-      )}
-    </TouchableOpacity>
+    <>
+      <Pressable
+        onPress={() => setOpen(true)}
+        disabled={!mounted}
+        hitSlop={6}
+        accessibilityRole="button"
+        accessibilityLabel={`Theme: ${theme}. Switch between light, dark and system theme`}
+        style={({pressed}) => [styles.button, small && styles.small, pressed && {backgroundColor: ui.subtle}]}>
+        <Ionicons name={ICON[theme]} size={small ? 19 : 21} color={ui.text} />
+      </Pressable>
+      <SelectSheet
+        visible={open}
+        title="Theme"
+        options={OPTIONS}
+        value={theme}
+        onClose={() => setOpen(false)}
+        onSelect={value => {
+          if (value) setTheme(value);
+          setOpen(false);
+        }}
+      />
+    </>
   );
 };
 
-const getSizeStyle = (size: string) => {
-  switch (size) {
-    case 'sm':
-      return styles.small;
-    case 'lg':
-      return styles.large;
-    case 'small':
-      return styles.small;
-    default:
-      return styles.default;
-  }
-};
-
-const getIconSize = (size: string) => {
-  switch (size) {
-    case 'sm':
-    case 'small':
-      return 16;
-    case 'lg':
-      return 24;
-    default:
-      return 20;
-  }
-};
-
 const styles = StyleSheet.create({
-  button: {
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexDirection: 'row',
-  },
-  ghost: {
-    backgroundColor: 'transparent',
-  },
-  default: {
-    padding: 8,
-    minWidth: 40,
-    minHeight: 40,
-  },
-  small: {
-    padding: 6,
-    minWidth: 32,
-    minHeight: 32,
-  },
-  large: {
-    padding: 12,
-    minWidth: 48,
-    minHeight: 48,
-  },
-  iconPlaceholder: {
-    width: 20,
-    height: 20,
-  },
+  button: {width: 40, height: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center'},
+  small: {width: 36, height: 36},
 });
 
-export default ThemeToggle; 
+export default ThemeToggle;

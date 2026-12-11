@@ -66,3 +66,5 @@ yarn-error.log
 /coverage
 
 .env
+# Release signing secrets (never commit)
+android/keystore.properties

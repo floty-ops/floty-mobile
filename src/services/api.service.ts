@@ -1,45 +1,111 @@
-// API Service for React Native - Matches Frontend Implementation
+// API Service for React Native - mirrors the web client's (floty-frontend-new/lib/services/api.service.ts)
+// response handling so both apps surface the same errors for the same server responses.
 import { getApiUrl } from '../config/app.config';
 
 const API_BASE_URL = getApiUrl();
+const REQUEST_TIMEOUT_MS = 30000;
+const UPLOAD_TIMEOUT_MS = 60000;
+// Only idempotent reads are retried. Retrying a POST after a timeout can create duplicates
+// (the server may have processed the first attempt), so writes fail fast instead.
+const RETRY_DELAYS_MS = [1000, 2000, 4000];
 
-interface ApiResponse<T = any> {
+export interface ApiResponse<T = any> {
   data: T;
   message?: string;
   status: number;
 }
 
-interface ApiError {
+export interface ApiError {
   message: string;
   status: number;
   errors?: any;
 }
 
-interface NetworkStatus {
-  isConnected: boolean;
-  lastCheck: Date;
-  responseTime: number;
-  errorCount: number;
+type Params = Record<string, any>;
+
+const log = (...args: unknown[]) => {
+  if (__DEV__) console.log(...args);
+};
+
+/** Same wording rules as the web client so users see identical messages on both platforms. */
+function formatFriendlyErrorMessage(rawMessage: unknown, status?: number): string {
+  if (Array.isArray(rawMessage)) {
+    // Nest's ValidationPipe returns an array of messages.
+    const joined = rawMessage.filter(item => typeof item === 'string').join('. ');
+    if (joined) return joined;
+  }
+  if (!rawMessage || typeof rawMessage !== 'string') {
+    return status ? defaultMessageFor(status) : 'An unexpected error occurred';
+  }
+  if (
+    rawMessage.includes('violates foreign key constraint') ||
+    rawMessage.includes('is still referenced from table') ||
+    rawMessage.includes('FOREIGN_KEY_VIOLATION')
+  ) {
+    const referencedMatch =
+      rawMessage.match(/is still referenced from table ["']?(\w+)["']?/i) ||
+      rawMessage.match(/violates foreign key constraint .* on table ["']?(\w+)["']?/i);
+    const related = referencedMatch ? ` (${referencedMatch[1].replace(/_/g, ' ')})` : '';
+    return `Cannot delete or modify this item because it is still linked to other records in the system${related}. Please remove or reassign the associated records first.`;
+  }
+  if (rawMessage.includes('duplicate key value violates unique constraint') || rawMessage.includes('DUPLICATE_ENTRY')) {
+    return 'A record with these details already exists. Please check your entries and try again.';
+  }
+  return rawMessage;
+}
+
+function defaultMessageFor(status: number): string {
+  switch (status) {
+    case 400: return 'Please check your input and try again.';
+    case 401: return 'Your session has expired. Please sign in again.';
+    case 403: return "You don't have permission to do this.";
+    case 404: return 'The requested item was not found.';
+    case 409: return 'This conflicts with the current state. Refresh and try again.';
+    case 422: return 'Please check your input and try again.';
+    case 429: return 'Too many requests. Please wait a moment and try again.';
+    case 502:
+    case 503: return 'The server is temporarily unavailable. Please try again shortly.';
+    case 504: return 'The server took too long to respond. Please try again.';
+    default: return status >= 500 ? 'Something went wrong on the server. Please try again later.' : `Request failed with status ${status}`;
+  }
+}
+
+function isNetworkFailure(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  const message = error.message.toLowerCase();
+  return (
+    error.name === 'AbortError' ||
+    message.includes('network request failed') ||
+    message.includes('timeout') ||
+    message.includes('aborted')
+  );
+}
+
+/** Normalises anything thrown by a request into the ApiError shape screens rely on. */
+export function toApiError(error: unknown): ApiError {
+  if (error && typeof error === 'object' && 'status' in error && 'message' in error) {
+    return error as ApiError;
+  }
+  if (isNetworkFailure(error)) {
+    return { message: 'Unable to reach the server. Check your internet connection and try again.', status: 0 };
+  }
+  return { message: error instanceof Error ? error.message : 'An unexpected error occurred', status: 0 };
+}
+
+export function errorMessage(error: unknown, fallback = 'Something went wrong. Please try again.'): string {
+  const message = toApiError(error).message;
+  return message || fallback;
 }
 
 class ApiService {
   private static instance: ApiService;
   private baseURL: string;
   private accessToken: string | null = null;
-  private networkStatus: NetworkStatus = {
-    isConnected: false,
-    lastCheck: new Date(),
-    responseTime: 0,
-    errorCount: 0,
-  };
-  private retryDelays = [1000, 2000, 4000]; // Progressive retry delays
+  private unauthorizedListeners = new Set<() => void>();
 
   private constructor() {
     this.baseURL = API_BASE_URL;
-    console.log('🚀 API Service initialized', {
-      baseURL: this.baseURL,
-      timestamp: new Date().toISOString(),
-    });
+    log('🚀 API Service initialized', { baseURL: this.baseURL });
   }
 
   static getInstance(): ApiService {
@@ -51,390 +117,143 @@ class ApiService {
 
   setAccessToken(token: string | null): void {
     this.accessToken = token;
-    console.log('🔑 Access token updated', {
-      hasToken: !!token,
-      tokenPreview: token ? `***${token.slice(-4)}` : 'null',
-      timestamp: new Date().toISOString(),
-    });
   }
 
   getAccessToken(): string | null {
     return this.accessToken;
   }
 
-  private getAuthHeaders(): Record<string, string> {
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
-    };
-    
-    if (this.accessToken) {
-      headers['Authorization'] = `Bearer ${this.accessToken}`;
-    }
-    
+  getBaseUrl(): string {
+    return this.baseURL;
+  }
+
+  /**
+   * Called when an authenticated request is rejected with 401 (expired or revoked token),
+   * the mobile equivalent of the web client's redirect to /login?expired=true.
+   */
+  onUnauthorized(listener: () => void): () => void {
+    this.unauthorizedListeners.add(listener);
+    return () => this.unauthorizedListeners.delete(listener);
+  }
+
+  private headers(json = true): Record<string, string> {
+    const headers: Record<string, string> = {};
+    if (json) headers['Content-Type'] = 'application/json';
+    if (this.accessToken) headers.Authorization = `Bearer ${this.accessToken}`;
     return headers;
   }
 
-  // Network connectivity test
-  async testConnectivity(): Promise<boolean> {
-    const startTime = Date.now();
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 5000); // 5 second timeout
-    
-    try {
-      const response = await fetch(`${this.baseURL}/health`, {
-        method: 'GET',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        signal: controller.signal,
-      });
-      
-      clearTimeout(timeoutId);
-      
-      const responseTime = Date.now() - startTime;
-      this.networkStatus = {
-        isConnected: response.ok,
-        lastCheck: new Date(),
-        responseTime,
-        errorCount: response.ok ? 0 : this.networkStatus.errorCount + 1,
-      };
-      
-      console.log('🌐 Network connectivity test:', {
-        isConnected: this.networkStatus.isConnected,
-        responseTime: `${responseTime}ms`,
-        status: response.status,
-        timestamp: new Date().toISOString(),
-      });
-      
-      return response.ok;
-    } catch (error) {
-      const responseTime = Date.now() - startTime;
-      this.networkStatus = {
-        isConnected: false,
-        lastCheck: new Date(),
-        responseTime,
-        errorCount: this.networkStatus.errorCount + 1,
-      };
-      
-      console.error('❌ Network connectivity test failed:', {
-        error: error instanceof Error ? error.message : String(error),
-        responseTime: `${responseTime}ms`,
-        errorCount: this.networkStatus.errorCount,
-        timestamp: new Date().toISOString(),
-      });
-      
-      return false;
-    }
+  private buildUrl(endpoint: string, params?: Params): string {
+    const url = `${this.baseURL}${endpoint}`;
+    if (!params) return url;
+    const query = Object.keys(params)
+      .filter(key => params[key] !== undefined && params[key] !== null && params[key] !== '')
+      .map(key => {
+        const value = params[key];
+        const stringValue = typeof value === 'object' ? JSON.stringify(value) : String(value);
+        return `${encodeURIComponent(key)}=${encodeURIComponent(stringValue)}`;
+      })
+      .join('&');
+    if (!query) return url;
+    return `${url}${url.includes('?') ? '&' : '?'}${query}`;
   }
 
-  // Get current network status
-  getNetworkStatus(): NetworkStatus {
-    return { ...this.networkStatus };
-  }
-
-  // Helper function to create a timeout controller
-  private createTimeoutController(timeoutMs: number): { controller: AbortController; timeoutId: NodeJS.Timeout } {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-    return { controller, timeoutId };
-  }
-
-  // Retry logic with exponential backoff
-  private async retryRequest<T>(
-    requestFn: () => Promise<ApiResponse<T>>,
-    retryCount: number = 0
-  ): Promise<ApiResponse<T>> {
-    try {
-      return await requestFn();
-    } catch (error) {
-      const isNetworkError = error instanceof Error && 
-        (error.message.includes('Network request failed') || 
-         error.message.includes('fetch') ||
-         error.message.includes('timeout') ||
-         error.message.includes('aborted'));
-      
-      if (isNetworkError && retryCount < this.retryDelays.length) {
-        const delay = this.retryDelays[retryCount];
-        console.log(`🔄 Retrying request in ${delay}ms (attempt ${retryCount + 1}/${this.retryDelays.length})`);
-        
-        await new Promise(resolve => setTimeout(resolve, delay));
-        return this.retryRequest(requestFn, retryCount + 1);
-      }
-      
-      throw error;
-    }
-  }
-
-  private async handleResponse<T>(response: Response): Promise<ApiResponse<T>> {
-    console.log('📡 Response status:', response.status);
-    console.log('📡 Response headers:', Object.fromEntries(response.headers.entries()));
-    
+  private async handleResponse<T>(response: Response, hadToken: boolean): Promise<ApiResponse<T>> {
     if (!response.ok) {
-      let errorData: any = {};
-      try {
-        errorData = await response.json();
-      } catch (e) {
-        console.warn('⚠️ Could not parse error response as JSON, using fallback error message');
+      const errorData: any = await response.json().catch(() => ({}));
+      if (response.status === 401 && hadToken) {
+        this.unauthorizedListeners.forEach(listener => listener());
       }
-      
-      // Enhanced error messages based on status codes
-      let errorMessage = errorData.message || this.getErrorMessage(response.status);
-      
       const error: ApiError = {
-        message: errorMessage,
+        message: formatFriendlyErrorMessage(errorData?.message, response.status),
         status: response.status,
-        errors: errorData.errors,
+        errors: errorData?.errors,
       };
-      
-      console.error('❌ API Error Details:', {
-        status: response.status,
-        statusText: response.statusText,
-        url: response.url,
-        message: errorMessage,
-        serverErrors: errorData.errors,
-        timestamp: new Date().toISOString(),
-      });
-      
+      log('❌ API error', { url: response.url, status: response.status, message: error.message });
       throw error;
     }
 
+    if (response.status === 204) {
+      return { data: null as T, status: response.status };
+    }
+
+    const text = await response.text();
     let data: T;
     try {
-      data = await response.json();
-      console.log('✅ API Response Success:', {
-        status: response.status,
-        dataType: typeof data,
-        dataKeys: data && typeof data === 'object' ? Object.keys(data) : 'primitive',
-        timestamp: new Date().toISOString(),
-      });
-    } catch (e) {
-      console.error('❌ Failed to parse response JSON:', e);
-      throw new Error('Invalid JSON response from server');
+      data = text ? JSON.parse(text) : (null as T);
+    } catch {
+      data = text as unknown as T;
     }
-    
-    return {
-      data,
-      status: response.status,
-    };
+    return { data, status: response.status };
   }
 
-  private getErrorMessage(status: number): string {
-    switch (status) {
-      case 400:
-        return 'Bad Request - Please check your input data';
-      case 401:
-        return 'Unauthorized - Please log in again';
-      case 403:
-        return 'Forbidden - You don\'t have permission to access this resource';
-      case 404:
-        return 'Not Found - The requested resource was not found';
-      case 409:
-        return 'Conflict - The request conflicts with current state';
-      case 422:
-        return 'Validation Error - Please check your input data';
-      case 429:
-        return 'Too Many Requests - Please try again later';
-      case 500:
-        return 'Internal Server Error - Please try again later';
-      case 502:
-        return 'Bad Gateway - Server is temporarily unavailable';
-      case 503:
-        return 'Service Unavailable - Server is temporarily unavailable';
-      case 504:
-        return 'Gateway Timeout - Request timed out';
-      default:
-        return `HTTP Error ${status} - An unexpected error occurred`;
-    }
-  }
-
-  async get<T>(endpoint: string, params?: Record<string, any>): Promise<ApiResponse<T>> {
-    return this.retryRequest(async () => {
-    const url = new URL(`${this.baseURL}${endpoint}`);
-    
-    if (params) {
-      Object.keys(params).forEach(key => {
-        const value = params[key];
-        if (value !== undefined && value !== null && value !== '') {
-          const stringValue = typeof value === 'object' ? JSON.stringify(value) : String(value);
-          url.searchParams.append(key, stringValue);
-        }
-      });
-    }
-
-    console.log('🌐 GET Request URL:', url.toString());
-    console.log('🌐 GET Request headers:', this.getAuthHeaders());
-
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 30000); // 30 second timeout
-
+  private async send<T>(method: string, url: string, body?: string | FormData, json = true, timeoutMs = REQUEST_TIMEOUT_MS): Promise<ApiResponse<T>> {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+    const hadToken = !!this.accessToken;
+    log(`🌐 ${method} ${url}`);
     try {
-      const response = await fetch(url.toString(), {
-        method: 'GET',
-        headers: this.getAuthHeaders(),
-          signal: controller.signal,
-      });
-
-        clearTimeout(timeoutId);
-      return this.handleResponse<T>(response);
+      const response = await fetch(url, { method, headers: this.headers(json), body, signal: controller.signal });
+      return await this.handleResponse<T>(response, hadToken);
     } catch (error) {
-        clearTimeout(timeoutId);
-      throw error;
+      throw toApiError(error);
+    } finally {
+      clearTimeout(timeoutId);
     }
-    });
+  }
+
+  private async withRetry<T>(request: () => Promise<ApiResponse<T>>, attempt = 0): Promise<ApiResponse<T>> {
+    try {
+      return await request();
+    } catch (error) {
+      const apiError = toApiError(error);
+      if (apiError.status === 0 && attempt < RETRY_DELAYS_MS.length) {
+        await new Promise(resolve => setTimeout(resolve, RETRY_DELAYS_MS[attempt]));
+        return this.withRetry(request, attempt + 1);
+      }
+      throw apiError;
+    }
+  }
+
+  async get<T>(endpoint: string, params?: Params): Promise<ApiResponse<T>> {
+    const url = this.buildUrl(endpoint, params);
+    return this.withRetry(() => this.send<T>('GET', url));
   }
 
   async post<T>(endpoint: string, data?: any): Promise<ApiResponse<T>> {
-    return this.retryRequest(async () => {
-    const url = `${this.baseURL}${endpoint}`;
-    console.log('🌐 POST Request URL:', url);
-    console.log('🌐 POST Request headers:', this.getAuthHeaders());
-    console.log('🌐 POST Request data:', data);
-      
-      const { controller, timeoutId } = this.createTimeoutController(30000);
-    
-    try {
-      const response = await fetch(url, {
-        method: 'POST',
-        headers: this.getAuthHeaders(),
-        body: data ? JSON.stringify(data) : undefined,
-          signal: controller.signal,
-      });
-
-        clearTimeout(timeoutId);
-      return this.handleResponse<T>(response);
-    } catch (error) {
-        clearTimeout(timeoutId);
-      throw error;
-    }
-    });
+    return this.send<T>('POST', this.buildUrl(endpoint), data !== undefined ? JSON.stringify(data) : undefined);
   }
 
   async put<T>(endpoint: string, data?: any): Promise<ApiResponse<T>> {
-    return this.retryRequest(async () => {
-    const url = `${this.baseURL}${endpoint}`;
-    console.log('🌐 PUT Request URL:', url);
-    console.log('🌐 PUT Request data:', data);
-    
-      const {controller, timeoutId} = this.createTimeoutController(30000);
-      try {
-        const response = await fetch(url, {
-          method: 'PUT',
-          headers: this.getAuthHeaders(),
-          body: data ? JSON.stringify(data) : undefined,
-          signal: controller.signal,
-        });
-        return await this.handleResponse<T>(response);
-      } finally {
-        clearTimeout(timeoutId);
-      }
-    });
+    return this.send<T>('PUT', this.buildUrl(endpoint), data !== undefined ? JSON.stringify(data) : undefined);
   }
 
   async patch<T>(endpoint: string, data?: any): Promise<ApiResponse<T>> {
-    return this.retryRequest(async () => {
-    const url = `${this.baseURL}${endpoint}`;
-    console.log('🌐 PATCH Request URL:', url);
-    console.log('🌐 PATCH Request data:', data);
-    
-      const {controller, timeoutId} = this.createTimeoutController(30000);
-      try {
-        const response = await fetch(url, {
-          method: 'PATCH',
-          headers: this.getAuthHeaders(),
-          body: data ? JSON.stringify(data) : undefined,
-          signal: controller.signal,
-        });
-        return await this.handleResponse<T>(response);
-      } finally {
-        clearTimeout(timeoutId);
-      }
-    });
+    return this.send<T>('PATCH', this.buildUrl(endpoint), data !== undefined ? JSON.stringify(data) : undefined);
   }
 
-  async delete<T>(endpoint: string): Promise<ApiResponse<T>> {
-    return this.retryRequest(async () => {
-    const url = `${this.baseURL}${endpoint}`;
-    console.log('🌐 DELETE Request URL:', url);
-    
-      const {controller, timeoutId} = this.createTimeoutController(30000);
-      try {
-        const response = await fetch(url, {
-          method: 'DELETE',
-          headers: this.getAuthHeaders(),
-          signal: controller.signal,
-        });
-        return await this.handleResponse<T>(response);
-      } finally {
-        clearTimeout(timeoutId);
-      }
-    });
+  async delete<T>(endpoint: string, params?: Params): Promise<ApiResponse<T>> {
+    return this.send<T>('DELETE', this.buildUrl(endpoint, params));
   }
 
+  /** Multipart upload; fetch sets the multipart boundary itself, so no Content-Type header. */
   async upload<T>(endpoint: string, formData: FormData): Promise<ApiResponse<T>> {
-    return this.retryRequest(async () => {
-      const url = `${this.baseURL}${endpoint}`;
-      const headers: Record<string, string> = {};
-      if (this.accessToken) headers.Authorization = `Bearer ${this.accessToken}`;
-      const {controller, timeoutId} = this.createTimeoutController(60000);
-      try {
-        const response = await fetch(url, {
-          method: 'POST',
-          headers,
-          body: formData,
-          signal: controller.signal,
-        });
-        return await this.handleResponse<T>(response);
-      } finally {
-        clearTimeout(timeoutId);
-      }
-    });
+    return this.send<T>('POST', this.buildUrl(endpoint), formData, false, UPLOAD_TIMEOUT_MS);
   }
 
-  // Health check method to test API connectivity
   async healthCheck(): Promise<boolean> {
     try {
-      console.log('🏥 Testing API health...', {
-        baseURL: this.baseURL,
-        healthEndpoint: `${this.baseURL}/health`,
-        timestamp: new Date().toISOString(),
-      });
-      
-      const {controller, timeoutId} = this.createTimeoutController(10000);
-      const response = await fetch(`${this.baseURL}/health`, {
-        method: 'GET',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        signal: controller.signal,
-      });
-      clearTimeout(timeoutId);
-      
-      if (response.ok) {
-        console.log('✅ API health check passed', {
-          status: response.status,
-          statusText: response.statusText,
-          timestamp: new Date().toISOString(),
-        });
-        return true;
-      } else {
-        console.log('❌ API health check failed', {
-          status: response.status,
-          statusText: response.statusText,
-          url: response.url,
-          timestamp: new Date().toISOString(),
-        });
-        return false;
-      }
-    } catch (error) {
-      console.error('❌ API health check error', {
-        error: error instanceof Error ? error.message : String(error),
-        baseURL: this.baseURL,
-        timestamp: new Date().toISOString(),
-      });
+      await this.send('GET', `${this.baseURL}/health`, undefined, true, 10000);
+      return true;
+    } catch {
       return false;
     }
+  }
+
+  testConnectivity(): Promise<boolean> {
+    return this.healthCheck();
   }
 }
 
 export const apiService = ApiService.getInstance();
-export default apiService; 
+export default apiService;

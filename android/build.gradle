@@ -5,6 +5,9 @@ buildscript {
         compileSdkVersion = 36
         targetSdkVersion = 36
         kotlinVersion = "2.1.20"
+        // Pinned to the installed NDK so release builds can strip native debug symbols
+        // (without it Gradle silently skips stripping and ships ~15 MB of symbols per ABI).
+        ndkVersion = "27.1.12297006"
         // @rnmapbox/maps 10.2.0 selects the NDK 27 artifact when targeting API 35+.
         // That artifact is available in Mapbox Native SDK v11, not v10.
         RNMapboxMapsVersion = '11.15.2'

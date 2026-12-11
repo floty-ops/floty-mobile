@@ -26,6 +26,8 @@ import incidentService, {
   IncidentType,
 } from '../services/incident.service';
 import driverService, {DriverLiveVehicle} from '../services/driver.service';
+import {AttachmentLink} from '../components/files/Attachments';
+import {SearchInput, TextField, useUi} from '../components/ui';
 
 type ViewMode = 'list' | 'form' | 'detail';
 
@@ -69,11 +71,19 @@ const severityLabel = (severity: IncidentSeverity) =>
 
 type PickerMode = 'type' | 'severity' | 'vehicle' | null;
 
-const DriverIncidentsScreen: React.FC = () => {
+interface DriverIncidentsScreenProps {
+  /** Open straight into the new-report form (used by fleet staff's "Report incident" action). */
+  startInForm?: boolean;
+  /** Called instead of returning to the list when a form opened via startInForm finishes. */
+  onClose?: (created?: Incident) => void;
+}
+
+const DriverIncidentsScreen: React.FC<DriverIncidentsScreenProps> = ({startInForm = false, onClose}) => {
   const {colors} = useTheme();
+  const ui = useUi();
   const {user} = useAuth();
 
-  const [view, setView] = useState<ViewMode>('list');
+  const [view, setView] = useState<ViewMode>(startInForm ? 'form' : 'list');
   const [incidents, setIncidents] = useState<Incident[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -99,6 +109,7 @@ const DriverIncidentsScreen: React.FC = () => {
   const [vehicleId, setVehicleId] = useState<number | undefined>(undefined);
   const [attachmentAsset, setAttachmentAsset] = useState<IncidentImageAsset>();
   const [submitting, setSubmitting] = useState(false);
+  const [formErrors, setFormErrors] = useState<{title?: string; type?: string; location?: string}>({});
   const [picker, setPicker] = useState<PickerMode>(null);
 
   const load = useCallback(async (refresh = false) => {
@@ -149,6 +160,7 @@ const DriverIncidentsScreen: React.FC = () => {
     setActionTaken('');
     setVehicleId(undefined);
     setAttachmentAsset(undefined);
+    setFormErrors({});
   };
 
   const openNewReportForm = () => {
@@ -215,18 +227,13 @@ const DriverIncidentsScreen: React.FC = () => {
   };
 
   const submit = async () => {
-    if (!title.trim()) {
-      Alert.alert('Title required', 'Give the report a short summary.');
-      return;
-    }
-    if (!type) {
-      Alert.alert('Incident type required', 'Please select the type of incident.');
-      return;
-    }
-    if (!location.trim()) {
-      Alert.alert('Location required', 'Please enter where the incident occurred.');
-      return;
-    }
+    const errors = {
+      title: title.trim() ? undefined : 'Give the report a short summary.',
+      type: type ? undefined : 'Select the type of incident.',
+      location: location.trim() ? undefined : 'Enter where the incident occurred.',
+    };
+    setFormErrors(errors);
+    if (errors.title || errors.location || !type) return;
 
     setSubmitting(true);
     try {
@@ -261,9 +268,10 @@ const DriverIncidentsScreen: React.FC = () => {
           attachmentAsset,
         );
         resetForm();
+        Alert.alert('Incident reported', `Report ${created.incidentID} was submitted to the fleet team.`);
+        if (onClose) return onClose(created);
         setView('list');
         setIncidents(prev => [created, ...prev]);
-        Alert.alert('Incident reported', `Report ${created.incidentID} was submitted to the fleet team.`);
       }
     } catch (e: any) {
       Alert.alert('Submission failed', e?.message || 'Please check your connection and try again.');
@@ -471,7 +479,11 @@ const DriverIncidentsScreen: React.FC = () => {
                     </View>
                     <Text style={[styles.detailItemLabel, {color: colors.mutedForeground}]}>Attachment</Text>
                   </View>
-                  <Image source={{uri: detailIncident.attachments[0].dataUrl}} style={styles.detailImage} resizeMode="cover" />
+                  {detailIncident.attachments[0].mimeType?.startsWith('image/') && (detailIncident.attachments[0].url || detailIncident.attachments[0].dataUrl) ? (
+                    <Image source={{uri: (detailIncident.attachments[0].url || detailIncident.attachments[0].dataUrl) as string}} style={styles.detailImage} resizeMode="cover" />
+                  ) : (
+                    <AttachmentLink attachment={{originalName: detailIncident.attachments[0].originalName, size: detailIncident.attachments[0].size, url: detailIncident.attachments[0].url || detailIncident.attachments[0].dataUrl}} />
+                  )}
                 </View>
               )}
             </View>
@@ -544,6 +556,7 @@ const DriverIncidentsScreen: React.FC = () => {
             style={styles.backRow}
             onPress={() => {
               resetForm();
+              if (!editingId && onClose) return onClose();
               setView(editingId ? 'detail' : 'list');
             }}>
             <Ionicons name="arrow-back" size={22} color={colors.foreground} />
@@ -561,13 +574,19 @@ const DriverIncidentsScreen: React.FC = () => {
               </View>
             </View>
 
-            <FieldLabel required>Title</FieldLabel>
-            <TextInput
+            <TextField
+              label="Title"
+              required
               value={title}
-              onChangeText={setTitle}
+              onChangeText={text => {
+                setTitle(text);
+                if (formErrors.title) setFormErrors(current => ({...current, title: undefined}));
+              }}
               placeholder="Short summary, e.g. Rear-end collision"
-              placeholderTextColor={colors.mutedForeground}
-              style={[styles.input, {color: colors.foreground, backgroundColor: colors.card, borderColor: colors.border}]}
+              maxLength={120}
+              autoCapitalize="sentences"
+              returnKeyType="next"
+              error={formErrors.title}
             />
 
             <FieldLabel required>Incident type</FieldLabel>
@@ -577,6 +596,12 @@ const DriverIncidentsScreen: React.FC = () => {
               icon={type ? incidentTypeIcon(type) : 'alert-circle-outline'}
               onPress={() => setPicker('type')}
             />
+            {!!formErrors.type && (
+              <View style={styles.fieldError}>
+                <Ionicons name="alert-circle" size={14} color={ui.danger} />
+                <Text style={[styles.fieldErrorText, {color: ui.danger}]}>{formErrors.type}</Text>
+              </View>
+            )}
 
             <FieldLabel required>Severity</FieldLabel>
             <SelectField value={severityLabel(severity)} placeholder="Select severity" icon="speedometer-outline" onPress={() => setPicker('severity')} />
@@ -591,13 +616,17 @@ const DriverIncidentsScreen: React.FC = () => {
               </>
             )}
 
-            <FieldLabel required>Location</FieldLabel>
-            <TextInput
+            <TextField
+              label="Location"
+              required
+              icon="location-outline"
               value={location}
-              onChangeText={setLocation}
+              onChangeText={text => {
+                setLocation(text);
+                if (formErrors.location) setFormErrors(current => ({...current, location: undefined}));
+              }}
               placeholder="Enter incident location"
-              placeholderTextColor={colors.mutedForeground}
-              style={[styles.input, {color: colors.foreground, backgroundColor: colors.card, borderColor: colors.border}]}
+              error={formErrors.location}
             />
 
             <FieldLabel>Vehicle</FieldLabel>
@@ -608,27 +637,9 @@ const DriverIncidentsScreen: React.FC = () => {
               onPress={() => setPicker('vehicle')}
             />
 
-            <FieldLabel>Description</FieldLabel>
-            <TextInput
-              value={description}
-              onChangeText={setDescription}
-              placeholder="Describe what happened"
-              placeholderTextColor={colors.mutedForeground}
-              multiline
-              textAlignVertical="top"
-              style={[styles.input, styles.textArea, {color: colors.foreground, backgroundColor: colors.card, borderColor: colors.border}]}
-            />
+            <TextField label="Description" value={description} onChangeText={setDescription} placeholder="Describe what happened" multiline />
 
-            <FieldLabel>Action taken</FieldLabel>
-            <TextInput
-              value={actionTaken}
-              onChangeText={setActionTaken}
-              placeholder="Describe any immediate action taken"
-              placeholderTextColor={colors.mutedForeground}
-              multiline
-              textAlignVertical="top"
-              style={[styles.input, styles.textArea, {color: colors.foreground, backgroundColor: colors.card, borderColor: colors.border}]}
-            />
+            <TextField label="Action taken" value={actionTaken} onChangeText={setActionTaken} placeholder="Describe any immediate action taken" multiline />
 
             {!editingId && (
               <>
@@ -660,6 +671,7 @@ const DriverIncidentsScreen: React.FC = () => {
                 style={[styles.cancelButton, {borderColor: colors.border}]}
                 onPress={() => {
                   resetForm();
+                  if (!editingId && onClose) return onClose();
                   setView(editingId ? 'detail' : 'list');
                 }}>
                 <Text style={{color: colors.foreground, fontWeight: '700'}}>Cancel</Text>
@@ -696,16 +708,7 @@ const DriverIncidentsScreen: React.FC = () => {
     <View style={[styles.container, {backgroundColor: colors.background}]}>
       <View style={styles.overviewContent}>
         <View style={styles.searchRow}>
-          <View style={[styles.searchBox, {backgroundColor: colors.card, borderColor: colors.border}]}>
-            <Ionicons name="search" size={19} color={colors.mutedForeground} />
-            <TextInput
-              value={search}
-              onChangeText={setSearch}
-              placeholder="Search incidents"
-              placeholderTextColor={colors.mutedForeground}
-              style={[styles.searchInput, {color: colors.foreground}]}
-            />
-          </View>
+          <SearchInput value={search} onChangeText={setSearch} placeholder="Search incidents" style={styles.searchField} />
           <TouchableOpacity style={styles.newButton} onPress={openNewReportForm}>
             <Ionicons name="add" size={23} color="#fff" />
           </TouchableOpacity>
@@ -809,15 +812,13 @@ const styles = StyleSheet.create({
   center: {alignItems: 'center', justifyContent: 'center', gap: 12, paddingTop: 60},
   overviewContent: {paddingHorizontal: 16, paddingTop: 16},
   searchRow: {flexDirection: 'row', gap: 10},
-  searchBox: {height: 48, flex: 1, borderWidth: 1, borderRadius: 12, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 13},
-  searchInput: {flex: 1, marginLeft: 8, fontSize: 15},
   newButton: {width: 48, height: 48, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: '#911403'},
   summaryCard: {marginTop: 14, borderWidth: 1, borderRadius: 14, padding: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center'},
   summaryLabel: {fontSize: 13, fontWeight: '600'},
   summaryValue: {fontSize: 29, fontWeight: '800', marginTop: 3},
   summaryIcon: {width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: '#91140314'},
   sectionTitle: {fontSize: 17, fontWeight: '800', marginTop: 22, marginBottom: 10},
-  listContent: {paddingHorizontal: 16, paddingBottom: 110},
+  listContent: {paddingHorizontal: 16, paddingBottom: 32},
   empty: {alignItems: 'center', paddingHorizontal: 30, paddingTop: 42},
   emptyIcon: {width: 82, height: 82, borderRadius: 41, alignItems: 'center', justifyContent: 'center'},
   emptyTitle: {fontSize: 19, fontWeight: '800', marginTop: 16},
@@ -836,7 +837,7 @@ const styles = StyleSheet.create({
   detailLabel: {fontSize: 13},
   detailValue: {flex: 1, textAlign: 'right', fontSize: 13},
   cardLocationRow: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 8},
-  formContent: {padding: 16, paddingBottom: 120},
+  formContent: {padding: 16, paddingBottom: 32},
   backRow: {flexDirection: 'row', alignItems: 'center', gap: 9, marginBottom: 14},
   backText: {fontSize: 16, fontWeight: '700'},
   formCard: {borderWidth: 1, borderRadius: 16, padding: 16},
@@ -846,6 +847,9 @@ const styles = StyleSheet.create({
   formSubtitle: {fontSize: 13, lineHeight: 18, marginTop: 3},
   label: {fontSize: 14, fontWeight: '700', marginBottom: 7, marginTop: 13},
   required: {color: '#dc2626'},
+  fieldError: {flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 6},
+  fieldErrorText: {flex: 1, fontSize: 12, fontWeight: '500'},
+  searchField: {flex: 1},
   input: {minHeight: 50, borderWidth: 1, borderRadius: 10, paddingHorizontal: 13, fontSize: 15, flexDirection: 'row', alignItems: 'center', gap: 9},
   select: {justifyContent: 'space-between'},
   inputValue: {flexDirection: 'row', alignItems: 'center', gap: 9},
@@ -866,7 +870,7 @@ const styles = StyleSheet.create({
   option: {height: 50, borderBottomWidth: StyleSheet.hairlineWidth, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'},
   colorDot: {width: 12, height: 12, borderRadius: 6},
   flexOne: {flex: 1},
-  detailContent: {padding: 16, paddingBottom: 120},
+  detailContent: {padding: 16, paddingBottom: 32},
   detailHero: {borderWidth: 1, borderRadius: 16, padding: 16, flexDirection: 'row', alignItems: 'center', gap: 12},
   detailHeroIcon: {width: 58, height: 58, borderRadius: 18, alignItems: 'center', justifyContent: 'center'},
   detailId: {fontSize: 21, fontWeight: '900'},

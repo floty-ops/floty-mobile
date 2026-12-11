@@ -1,54 +1,65 @@
-/**
- * Sample React Native App
- * https://github.com/facebook/react-native
- *
- * @format
- */
-
-import React, { useEffect, useState } from 'react';
-import { View, Text, ActivityIndicator, StyleSheet } from 'react-native';
-import { ThemeProvider, useTheme } from './src/contexts/ThemeContext';
-import { AuthProvider, useAuth } from './src/contexts/AuthContext';
-import { NotificationProvider } from './src/contexts/NotificationContext';
+import React from 'react';
+import {StatusBar} from 'react-native';
+import {SafeAreaProvider} from 'react-native-safe-area-context';
+import {ThemeProvider, useTheme} from './src/contexts/ThemeContext';
+import {AuthProvider, useAuth} from './src/contexts/AuthContext';
+import {AccessProvider} from './src/contexts/AccessContext';
+import {ClientProvider} from './src/contexts/ClientContext';
+import {CurrencyProvider} from './src/contexts/CurrencyContext';
+import {NotificationProvider} from './src/contexts/NotificationContext';
+import {ToastProvider} from './src/components/ui';
 import LoginScreen from './src/screens/LoginScreen';
 import HomeScreen from './src/screens/HomeScreen';
 import SplashScreen from './src/components/SplashScreen';
 
 const AppContent: React.FC = () => {
-  const { user, isLoading, isAuthenticated } = useAuth();
-  const { mounted } = useTheme();
+  const {user, isLoading, isAuthenticated} = useAuth();
+  const {mounted, isDark} = useTheme();
+  // The app draws edge to edge (Android 15+ requires it): transparent bar, icons follow the theme.
+  const statusBar = <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} backgroundColor="transparent" translucent />;
 
-  console.log('🔍 AppContent render:', { user, isLoading, isAuthenticated, themeMounted: mounted });
-  
-  // Log when app starts to help with FCM token debugging
-  useEffect(() => {
-    console.log('🚀 Floty app started - FCM token will be generated soon...');
-  }, []);
-
-  // Show splash screen while theme is loading or auth is loading
+  // Splash while the theme and stored session are restored (and during logout).
   if (!mounted || isLoading) {
-    console.log('🔄 Loading state, showing splash screen...');
-    return <SplashScreen message={isLoading ? "Authenticating..." : "Loading..."} />;
+    return (
+      <>
+        {statusBar}
+        <SplashScreen message={isLoading ? 'Authenticating...' : 'Loading...'} />
+      </>
+    );
   }
 
   if (!isAuthenticated || !user) {
-    console.log('👤 No user found, showing login screen');
-    return <LoginScreen />;
+    return (
+      <>
+        {statusBar}
+        <LoginScreen />
+      </>
+    );
   }
 
-  console.log('🏠 User authenticated, showing home screen');
   return <HomeScreen />;
 };
 
 const App: React.FC = () => {
   return (
-    <ThemeProvider>
-      <AuthProvider>
-        <NotificationProvider>
-          <AppContent />
-        </NotificationProvider>
-      </AuthProvider>
-    </ThemeProvider>
+    <SafeAreaProvider>
+      <ThemeProvider>
+        <ToastProvider>
+          <AuthProvider>
+            {/* Same provider order as the web app: permissions and the client's plan load after auth. */}
+            <AccessProvider>
+              <ClientProvider>
+                <CurrencyProvider>
+                  <NotificationProvider>
+                    <AppContent />
+                  </NotificationProvider>
+                </CurrencyProvider>
+              </ClientProvider>
+            </AccessProvider>
+          </AuthProvider>
+        </ToastProvider>
+      </ThemeProvider>
+    </SafeAreaProvider>
   );
 };
 

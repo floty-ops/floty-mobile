@@ -84,7 +84,7 @@ const DriverJobsScreen: React.FC<Props> = ({onJobPress}) => {
 };
 
 const styles = StyleSheet.create({
-  container:{flex:1}, content:{padding:16,paddingBottom:100}, center:{flex:1,alignItems:'center',justifyContent:'center',gap:12},
+  container:{flex:1}, content:{padding:16,paddingBottom: 32}, center:{flex:1,alignItems:'center',justifyContent:'center',gap:12},
   statsRow:{flexDirection:'row',gap:10,marginBottom:16}, stat:{flex:1,borderWidth:1,borderRadius:12,padding:12,alignItems:'center'}, statValue:{fontSize:24,fontWeight:'800'}, statLabel:{fontSize:12,marginTop:2},
   filters:{gap:8,paddingBottom:16}, filter:{paddingHorizontal:14,paddingVertical:9,borderWidth:1,borderRadius:20}, activeFilter:{backgroundColor:'#911403',borderColor:'#911403'},
   card:{borderWidth:1,borderRadius:14,padding:16,marginBottom:12,elevation:2}, cardHeader:{flexDirection:'row',alignItems:'flex-start',gap:8,marginBottom:8}, title:{fontSize:17,fontWeight:'700',flex:1}, badge:{paddingHorizontal:8,paddingVertical:5,borderRadius:8}, meta:{flexDirection:'row',alignItems:'center',gap:8,marginTop:7},

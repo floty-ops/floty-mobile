@@ -145,7 +145,7 @@ const EmployeeDashboardScreen: React.FC<Props> = ({ onViewLiveTracking }) => {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  content: { padding: 16, paddingBottom: 110 },
+  content: { padding: 16, paddingBottom: 32 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
   greeting: { fontSize: 24, fontWeight: '800' },
   subtext: { fontSize: 14, marginTop: 3, marginBottom: 18 },

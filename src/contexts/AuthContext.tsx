@@ -8,6 +8,7 @@ import {
   AuthResponse,
 } from '../services/auth.service';
 import {authService} from '../services/auth.service';
+import {apiService} from '../services/api.service';
 
 interface AuthContextType extends AuthState {
   login: (credentials: LoginCredentials) => Promise<AuthResponse>;
@@ -41,7 +42,6 @@ const AuthContext = createContext<AuthContextType>({
 });
 
 export function AuthProvider({children}: {children: React.ReactNode}) {
-  console.log('🔐 AuthProvider rendering...');
   const [state, setState] = useState<AuthState>(initialState);
 
   const initializeAuth = useCallback(async () => {
@@ -89,6 +89,20 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
     initializeAuth();
   }, [initializeAuth]);
 
+  // Mirrors the web client: a 401 on an authenticated request means the token expired or
+  // was revoked, so the session ends and the user is returned to the login screen.
+  useEffect(() => {
+    let expiring = false;
+    return apiService.onUnauthorized(() => {
+      if (expiring) return;
+      expiring = true;
+      authService.expireSession().finally(() => {
+        expiring = false;
+        setState({...initialState, isLoading: false, sessionExpired: true});
+      });
+    });
+  }, []);
+
   const refreshAuth = useCallback(async () => {
     console.log('Manual auth refresh triggered');
     await initializeAuth();
@@ -102,8 +116,8 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
 
   const login = async (credentials: LoginCredentials): Promise<AuthResponse> => {
     try {
-      console.log('Login attempt started');
-      setState(prev => ({...prev, isLoading: true}));
+      // The login screen shows its own progress. Toggling the global isLoading here would
+      // swap the login screen for the splash, unmounting it and losing any error message.
       const response = await authService.login(credentials);
       console.log('Login successful, setting state:', {
         user: response.user,
@@ -118,8 +132,6 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
       });
       return response;
     } catch (error) {
-      console.error('Login failed:', error);
-      setState(prev => ({...prev, isLoading: false}));
       throw error;
     }
   };
@@ -149,7 +161,6 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
     refreshProfile,
   };
 
-  console.log('🔐 AuthProvider value:', value);
   return (
     <AuthContext.Provider value={value}>
       {children}

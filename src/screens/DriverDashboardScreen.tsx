@@ -77,7 +77,7 @@ const DriverDashboardScreen: React.FC<Props> = ({onViewLiveTracking, onViewJobs}
 };
 
 const styles = StyleSheet.create({
-  container:{flex:1}, content:{padding:16,paddingBottom:110}, center:{flex:1,alignItems:'center',justifyContent:'center',gap:12},
+  container:{flex:1}, content:{padding:16,paddingBottom: 32}, center:{flex:1,alignItems:'center',justifyContent:'center',gap:12},
   greeting:{fontSize:24,fontWeight:'800'}, subtext:{fontSize:14,marginTop:3,marginBottom:18}, error:{flexDirection:'row',gap:8,backgroundColor:'#fef2f2',padding:12,borderRadius:10,marginBottom:12},errorText:{color:'#991b1b',flex:1},
   grid:{flexDirection:'row',flexWrap:'wrap',gap:10}, card:{width:'48%',borderWidth:1,borderRadius:14,padding:14,minHeight:125}, iconBox:{width:42,height:42,borderRadius:11,alignItems:'center',justifyContent:'center',marginBottom:10},value:{fontSize:25,fontWeight:'800'},label:{fontSize:13,marginTop:2},
   panel:{borderWidth:1,borderRadius:14,padding:16,marginTop:14},panelHeader:{flexDirection:'row',alignItems:'center',justifyContent:'space-between'},panelTitle:{fontSize:17,fontWeight:'700',marginBottom:3},statusRow:{flexDirection:'row',marginTop:18},statusItem:{flex:1,alignItems:'center'},statusValue:{fontSize:22,fontWeight:'800',marginTop:3},statusLabel:{fontSize:12,marginTop:2},emptyText:{textAlign:'center',marginTop:14},

@@ -18,6 +18,8 @@ export interface User {
   profileImage?: string;
   phone?: string;
   status?: string;
+  /** Free-form preferences saved on the profile (web: currency, ...). */
+  profileData?: Record<string, any>;
 }
 
 export type ProfileUpdate = Pick<User, 'name'> &
@@ -45,6 +47,8 @@ export interface AuthState {
   refreshToken: string | null;
   isAuthenticated: boolean;
   isLoading: boolean;
+  /** Set when the session ended because the server rejected the token (401). */
+  sessionExpired?: boolean;
 }
 
 class AuthService {
@@ -101,6 +105,12 @@ class AuthService {
     }
   }
 
+  /** Emails a reset link; the link itself is completed on the web reset-password page. */
+  async forgotPassword(email: string): Promise<{message: string}> {
+    const response = await apiService.post<{message: string}>('/users/forgot-password', {email});
+    return response.data;
+  }
+
   async getProfile(): Promise<User> {
     // /auth/profile is a legacy, unvalidated duplicate of this route (it also
     // leaks the password hash). /users/profile is the endpoint the web app
@@ -141,6 +151,12 @@ class AuthService {
       await this.clearAuth();
       apiService.setAccessToken(null);
     }
+  }
+
+  /** Local-only sign-out for an already-invalid token (no point calling /auth/logout with it). */
+  async expireSession(): Promise<void> {
+    socketService.disconnect();
+    await this.clearAuth();
   }
 
   getAccessToken(): string | null {

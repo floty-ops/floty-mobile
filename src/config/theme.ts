@@ -1,46 +1,46 @@
-// Floty Theme Configuration - Matches Frontend Design System
+// Floty theme: the web app's CSS variables (floty-frontend-new/app/globals.css) converted to hex.
 
 export interface ThemeColors {
   // Primary Brand Colors
-  primary: string; // #911403 - Totem Pole
-  primaryForeground: string; // #fffee7 - Chilean Heath
+  primary: string;
+  primaryForeground: string;
   
   // Secondary Colors
-  secondary: string; // #038091
-  secondaryForeground: string; // #fffee7
+  secondary: string;
+  secondaryForeground: string;
   
   // Background Colors
-  background: string; // Light: #ffffff, Dark: #4e5453
-  foreground: string; // Light: #4e5453, Dark: #ffffff
+  background: string;
+  foreground: string;
   
   // Card Colors
-  card: string; // Light: #ffffff, Dark: #4e5453
-  cardForeground: string; // Light: #4e5453, Dark: #ffffff
+  card: string;
+  cardForeground: string;
   
   // Muted Colors
-  muted: string; // Light: #fffee7, Dark: #4e5453
-  mutedForeground: string; // Light: #4e5453, Dark: #cccccc
+  muted: string;
+  mutedForeground: string;
   
   // Border Colors
-  border: string; // Light: #4e5453, Dark: #4e5453
-  input: string; // Light: #4e5453, Dark: #4e5453
+  border: string;
+  input: string;
   
   // Accent Colors
-  accent: string; // #5B0391
-  accentForeground: string; // #fffee7
+  accent: string;
+  accentForeground: string;
   
   // Destructive Colors
-  destructive: string; // Light: #dc2626, Dark: #dc2626
-  destructiveForeground: string; // #ffffff
+  destructive: string;
+  destructiveForeground: string;
   
   // Brand Colors
-  brandTotemPole: string; // #911403
-  brandChileanHeath: string; // #fffee7
-  brandNandor: string; // #4e5453
-  brandSecondary1: string; // #038091
-  brandSecondary2: string; // #E7E7FF
-  brandSecondary3: string; // #649103
-  brandSecondary4: string; // #5B0391
+  brandTotemPole: string;
+  brandChileanHeath: string;
+  brandNandor: string;
+  brandSecondary1: string;
+  brandSecondary2: string;
+  brandSecondary3: string;
+  brandSecondary4: string;
 }
 
 export const lightTheme: ThemeColors = {
@@ -54,19 +54,19 @@ export const lightTheme: ThemeColors = {
   
   // Background Colors
   background: '#ffffff',
-  foreground: '#4e5453', // Nandor
+  foreground: '#404443', // web --foreground hsl(167 3% 26%)
   
   // Card Colors
   card: '#ffffff',
-  cardForeground: '#4e5453',
+  cardForeground: '#404443', // web --card-foreground
   
   // Muted Colors
   muted: '#fffee7', // Chilean Heath
-  mutedForeground: '#4e5453',
+  mutedForeground: '#5f6564', // web uses the foreground; one step lighter keeps secondary text distinct on small screens
   
   // Border Colors
-  border: '#4e5453',
-  input: '#4e5453',
+  border: '#cacecd', // web --border hsl(167 3% 80%)
+  input: '#cacecd', // web --input hsl(167 3% 80%)
   
   // Accent Colors
   accent: '#5B0391',
@@ -96,20 +96,20 @@ export const darkTheme: ThemeColors = {
   secondaryForeground: '#fffee7',
   
   // Background Colors - Matching frontend CSS variables
-  background: '#4e5453', // hsl(167 4% 15%) - Darker background using Nandor base
-  foreground: '#ffffff', // hsl(0 0% 98%) - Nearly white text
+  background: '#252827', // web --background hsl(167 4% 15%)
+  foreground: '#fafafa', // web --foreground hsl(0 0% 98%)
   
   // Card Colors - Matching frontend CSS variables
-  card: '#434847', // hsl(167 4% 22%) - Lighter than background for contrast
-  cardForeground: '#ffffff', // hsl(0 0% 98%)
+  card: '#363a39', // web --card hsl(167 4% 22%)
+  cardForeground: '#fafafa', // web --card-foreground
   
   // Muted Colors - Matching frontend CSS variables
-  muted: '#3a3f3e', // hsl(167 4% 18%) - Between background and card
-  mutedForeground: '#cccccc', // hsl(0 0% 70%) - Better contrast muted text
+  muted: '#2c302f', // web --muted hsl(167 4% 18%)
+  mutedForeground: '#b3b3b3', // web --muted-foreground hsl(0 0% 70%)
   
   // Border Colors - Matching frontend CSS variables
-  border: '#5a5f5e', // hsl(167 4% 40%) - Much lighter borders for visibility
-  input: '#5a5f5e', // hsl(167 4% 40%) - Matching input borders
+  border: '#626a68', // web --border hsl(167 4% 40%)
+  input: '#626a68', // web --input hsl(167 4% 40%)
   
   // Accent Colors
   accent: '#5B0391',

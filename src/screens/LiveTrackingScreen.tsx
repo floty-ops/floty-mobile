@@ -1196,7 +1196,7 @@ const styles = StyleSheet.create({
   },
   mapControlsToggle: {
     position: 'absolute',
-    bottom: 80,
+    bottom: 20,
     left: 12,
     width: 40,
     height: 40,
@@ -1232,7 +1232,7 @@ const styles = StyleSheet.create({
   },
   locationButton: {
     position: 'absolute',
-    bottom: 80,
+    bottom: 20,
     right: 12,
     width: 40,
     height: 40,
@@ -1247,7 +1247,7 @@ const styles = StyleSheet.create({
   },
   mapControls: {
     position: 'absolute',
-    bottom: 80,
+    bottom: 20,
     left: 12,
     padding: 16,
     borderRadius: 12,
